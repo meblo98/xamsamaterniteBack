@@ -21,14 +21,17 @@ class BadienGoxController extends Controller
      */
     public function index()
     {
-        // Récupérer l'utilisateur connecté
-        $user = Auth::user();
-
-        // Récupérer l'ID de la sage-femme associée à cet utilisateur
-        $sageFemmeId = $user->sageFemme->id;
+        $sageFemme = $this->authenticatedSageFemme();
+        if (!$sageFemme) {
+            return response()->json([
+                'error' => 'Seule une sage-femme peut consulter ses Badiène Gox.',
+            ], Response::HTTP_FORBIDDEN);
+        }
 
         // Récupérer les Badiene Gox associées à cette sage-femme avec les informations de l'utilisateur
-        $badieneGoxes = BadienGox::where('sage_femme_id', $sageFemmeId)->with('user')->get();
+        $badieneGoxes = BadienGox::where('sage_femme_id', $sageFemme->id)
+            ->with('user')
+            ->get();
 
         return response()->json([
             'Liste_BadieneGox' => $badieneGoxes,
@@ -50,10 +53,15 @@ class BadienGoxController extends Controller
     // Ajouter une nouvelle Badiene Gox
     public function store(StoreBadienGoxRequest $request)
     {
+        $sageFemme = $this->authenticatedSageFemme();
+        if (!$sageFemme) {
+            return response()->json([
+                'error' => 'Seule une sage-femme peut ajouter une Badiène Gox.',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
         // Générer un mot de passe aléatoire
         $password = $this->generateRandomPassword();
-        $user = Auth::user();
-        $sageFemmeId = $user->sageFemme->id;
 
         // Créer un utilisateur d'abord
         $user = User::create([
@@ -70,7 +78,7 @@ class BadienGoxController extends Controller
         // Créer la Badiene Gox en associant l'utilisateur créé
         $badieneGox = BadienGox::create([
             'user_id' => $user->id,
-            'sage_femme_id' => $sageFemmeId,
+            'sage_femme_id' => $sageFemme->id,
             'adresse' => $request->adresse,
         ]);
 
@@ -81,6 +89,13 @@ class BadienGoxController extends Controller
         // $this->sendSmsNotification($user->telephone, $password);
 
         return response()->json([$badieneGox, $password], Response::HTTP_CREATED);
+    }
+
+    private function authenticatedSageFemme()
+    {
+        $user = Auth::user();
+
+        return $user?->sageFemme;
     }
 
     // Fonction pour générer un mot de passe aléatoire

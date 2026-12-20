@@ -33,22 +33,28 @@ class ConseilController extends Controller
             if (!$patiente) {
                 return response()->json(['message' => 'Non autorisé'], 403);
             }
-            // Vérifier si la patiente a une grossesse
-            if (!$patiente->grossesses) {
+            $grossesse = $patiente->grossesses()->latest('id')->first();
+
+            if (!$grossesse) {
                 return response()->json(['message' => 'Aucune grossesse trouvée'], 404);
             }
 
-            $conseils = Conseil::where('grossesse_id', $patiente->grossesses->first()->id)->get();            if ($conseils->isEmpty()) {
+            $conseils = Conseil::where('grossesse_id', $grossesse->id)->get();
+
+            if ($conseils->isEmpty()) {
                 return response()->json(['message' => 'Aucun conseil disponible'], 404);
             }
 
-            // Si des conseils sont trouvés, les retourner
-            return response()->json($conseils);
+            return response()->json([
+                'mes_conseils' => $conseils,
+            ]);
         } else {
             return response()->json(['message' => 'Non autorisé'], 403);
         }
 
-        return response()->json($conseils, Response::HTTP_OK);
+        return response()->json([
+            'mes_conseils' => $conseils,
+        ], Response::HTTP_OK);
     }
 
 

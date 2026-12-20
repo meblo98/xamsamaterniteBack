@@ -23,6 +23,7 @@ class UpdatePatienteRequest extends FormRequest
             // 'lieu_de_naissance' => 'nullable|string',
             // 'date_de_naissance' => 'nullable|string',
             // 'profession' => 'nullable|string',
+            'badien_gox_id' => ['nullable', 'exists:badien_goxes,id'],
         ];
     }
 }

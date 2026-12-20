@@ -17,6 +17,6 @@ class Conseil extends Model
 
     public function grossesse()
     {
-        return $this->belongsTo(Patiente::class);
+        return $this->belongsTo(Grossesse::class);
     }
 }

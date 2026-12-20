@@ -16,6 +16,7 @@ use App\Http\Controllers\ConsultatonController;
 use App\Http\Controllers\VaccinationController;
 use App\Http\Controllers\AccouchementController;
 use App\Http\Controllers\StructureSanteController;
+use App\Http\Controllers\AiAssistantController;
 
 Route::get('/user', function (Request $request) {
     return $request->user();
@@ -27,6 +28,10 @@ Route::post('login', [AuthController::class, 'login']);
 Route::post('logout', [AuthController::class, 'logout']);
 Route::post('profil',[AuthController::class, 'update']);
 Route::get('user-profile',[AuthController::class, 'getUserProfile']);
+
+// assistant IA
+Route::post('ai/chat', [AiAssistantController::class, 'chat'])
+    ->middleware('throttle:30,1');
 
 
 //  gestion des sage-femmes
@@ -53,7 +58,8 @@ Route::get('/patients/{id}/rendezvous', [RendezVousController::class, 'getRendez
 
 // gestion des badiène gox
 
-Route::resource('badiene-gox', BadienGoxController::class);
+Route::resource('badiene-gox', BadienGoxController::class)
+    ->middleware('auth:api');
 
 // gestion des campagnes
 

@@ -24,7 +24,7 @@ class StorePatienteRequest extends FormRequest
             // 'lieu_de_naissance' => ['required', 'string', 'max:255'],
             'date_de_naissance' => ['required', 'date'],
             'profession' => ['required', 'string', 'max:255'],
-            'badien_gox_id' => ['required', 'exists:badien_goxes,id'],
+            'badien_gox_id' => ['nullable', 'exists:badien_goxes,id'],
         ];
     }
     
