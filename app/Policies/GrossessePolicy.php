@@ -4,63 +4,32 @@ namespace App\Policies;
 
 use App\Models\Grossesse;
 use App\Models\User;
-use Illuminate\Auth\Access\Response;
+use App\Services\PatientAccessService;
 
 class GrossessePolicy
 {
-    /**
-     * Determine whether the user can view any models.
-     */
     public function viewAny(User $user): bool
     {
-        //
+        return $user->hasAnyRole(['admin', 'sage-femme', 'badiene-gox', 'patiente']);
     }
 
-    /**
-     * Determine whether the user can view the model.
-     */
     public function view(User $user, Grossesse $grossesse): bool
     {
-        //
+        return app(PatientAccessService::class)->canViewPregnancy($user, $grossesse);
     }
 
-    /**
-     * Determine whether the user can create models.
-     */
     public function create(User $user): bool
     {
-        //
+        return app(PatientAccessService::class)->canCreatePatient($user);
     }
 
-    /**
-     * Determine whether the user can update the model.
-     */
     public function update(User $user, Grossesse $grossesse): bool
     {
-        //
+        return app(PatientAccessService::class)->canManagePregnancy($user, $grossesse);
     }
 
-    /**
-     * Determine whether the user can delete the model.
-     */
     public function delete(User $user, Grossesse $grossesse): bool
     {
-        //
-    }
-
-    /**
-     * Determine whether the user can restore the model.
-     */
-    public function restore(User $user, Grossesse $grossesse): bool
-    {
-        //
-    }
-
-    /**
-     * Determine whether the user can permanently delete the model.
-     */
-    public function forceDelete(User $user, Grossesse $grossesse): bool
-    {
-        //
+        return false;
     }
 }

@@ -10,6 +10,8 @@ use App\Mail\PatienteRegistered;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Arr;
+use App\Services\PatientAccessService;
 use App\Http\Requests\StorePatienteRequest;
 use App\Http\Requests\UpdatePatienteRequest;
 
@@ -17,36 +19,39 @@ class PatienteController extends Controller
 {
 
     public function index()
-{
-    $user = Auth::user(); // Récupère l'utilisateur connecté
+    {
+        $user = Auth::user();
+        $this->authorize('viewAny', Patiente::class);
 
-    if ($user->hasRole('sage-femme')) {
-        $sageFemmeId = $user->sageFemme->id; // Récupère l'id de la sage-femme associée à l'utilisateur
-        $patientes = Patiente::where('sage_femme_id', $sageFemmeId)->with('user')->get();
-    } elseif ($user->hasRole('badiene-gox')) {
-        $badieneId = $user->badienGox->id; // Récupère l'id de la badiene associée à l'utilisateur
-        $patientes = Patiente::where('badien_gox_id', $badieneId)->with('user')->get();
-    }elseif ($user->hasRole('admin')) {
-        $patientes = Patiente::all()->with('user')->get();
-    }
-    else {
-        $patientes = collect(); // Return an empty collection
-    }
+        $patientes = app(PatientAccessService::class)
+            ->accessiblePatients($user)
+            ->with('user')
+            ->get();
 
-    return response()->json([
-        'Liste_des_patientes' => $patientes,
-    ]);
-}
+        return response()->json([
+            'Liste_des_patientes' => $patientes,
+        ]);
+    }
 
 
 // Méthode pour créer une patiente
 public function store(StorePatienteRequest $request)
 {
-
-    // Générer un mot de passe aléatoire
-    $password = $this->generateRandomPassword();
     $user = Auth::user();
-    $sageFemmeId = $user->sageFemme->id;
+    $this->authorize('create', Patiente::class);
+
+    $sageFemmeId = $user->sageFemme->getKey();
+    $badieneGoxId = $request->input('badien_gox_id');
+    abort_unless(
+        app(PatientAccessService::class)->canAssignBadiene(
+            $user,
+            $badieneGoxId === null ? null : (int) $badieneGoxId,
+        ),
+        403,
+        'Cette badiène gox ne dépend pas de votre structure.',
+    );
+
+    $password = $this->generateRandomPassword();
     try {
         $patiente = \DB::transaction(function () use ($request, $password, $sageFemmeId) {
             // Création de l'utilisateur
@@ -122,10 +127,12 @@ public function store(StorePatienteRequest $request)
     // Méthode pour afficher une patiente
     public function show($id)
     {
-        $patiente = Patiente::with('user')
+        $patiente = app(PatientAccessService::class)
+            ->accessiblePatients(Auth::user())
+            ->with('user')
             ->with('grossesses')
-
             ->findOrFail($id);
+        $this->authorize('view', $patiente);
 
         return response()->json([
             'patiente' => $patiente,
@@ -135,23 +142,40 @@ public function store(StorePatienteRequest $request)
     // Méthode pour mettre à jour une patiente
     public function update(UpdatePatienteRequest $request, $id)
     {
-        $patiente = Patiente::findOrFail($id);
+        $user = Auth::user();
+        $access = app(PatientAccessService::class);
+        $patiente = $access->accessiblePatients($user)->findOrFail($id);
+        $this->authorize('update', $patiente);
 
-        $user = User::findOrFail($patiente->user_id);
-        $user->update([
-            'prenom' => $request->prenom,
-            'nom' => $request->nom,
-            'adresse' => $request->adresse,
-            'email' => $request->email,
-            'telephone' => $request->telephone,
-        ]);
+        $validated = $request->validated();
+        if (array_key_exists('badien_gox_id', $validated)) {
+            abort_unless(
+                $access->canAssignBadiene(
+                    $user,
+                    $validated['badien_gox_id'] === null
+                        ? null
+                        : (int) $validated['badien_gox_id'],
+                ),
+                403,
+                'Cette badiène gox ne dépend pas de votre structure.',
+            );
+        }
 
-        $patiente->update([
-            'lieu_de_naissance' => $request->lieu_de_naissance,
-            'date_de_naissance' => $request->date_de_naissance,
-            'badien_gox_id' => $request->badien_gox_id,
-            'profession' => $request->profession,
-        ]);
+        $patientUser = User::findOrFail($patiente->user_id);
+        $patientUser->update(Arr::only($validated, [
+            'prenom',
+            'nom',
+            'adresse',
+            'email',
+            'telephone',
+        ]));
+
+        $patiente->update(Arr::only($validated, [
+            'lieu_de_naissance',
+            'date_de_naissance',
+            'badien_gox_id',
+            'profession',
+        ]));
 
         return response()->json([
             'message' => 'Patiente mise à jour avec succès',
@@ -162,11 +186,15 @@ public function store(StorePatienteRequest $request)
     // Méthode pour supprimer une patiente
     public function destroy($id)
     {
-        $patiente = Patiente::findOrFail($id);
-        $user = User::findOrFail($patiente->user_id);
+        $patiente = app(PatientAccessService::class)
+            ->accessiblePatients(Auth::user())
+            ->findOrFail($id);
+        $this->authorize('delete', $patiente);
+
+        $patientUser = User::findOrFail($patiente->user_id);
 
         $patiente->delete();
-        $user->delete();
+        $patientUser->delete();
 
         return response()->json([
             'message' => 'Patiente supprimée avec succès',
@@ -176,7 +204,11 @@ public function store(StorePatienteRequest $request)
     // Méthode pour archiver une patiente (ici, on ne fait que marquer comme inactive)
     public function archive($id)
     {
-        $patiente = Patiente::findOrFail($id);
+        $patiente = app(PatientAccessService::class)
+            ->accessiblePatients(Auth::user())
+            ->findOrFail($id);
+        $this->authorize('archive', $patiente);
+
         $patiente->update(['archived' => true]);
 
         return response()->json([
@@ -184,20 +216,24 @@ public function store(StorePatienteRequest $request)
         ]);
     }
     public function getPatientesByBadieneGox($badieneGoxId)
-{
-    // Vérifiez si l'utilisateur a le rôle de 'badiene-gox'
-    $user = Auth::user();
-    if (!$user) {
+    {
+        $user = Auth::user();
+        abort_unless(
+            app(PatientAccessService::class)->canViewBadieneGroup(
+                $user,
+                (int) $badieneGoxId,
+            ),
+            403,
+            'Vous ne pouvez pas consulter les patientes de cette badiène gox.',
+        );
+
+        $patientes = Patiente::query()
+            ->where('badien_gox_id', $badieneGoxId)
+            ->with('user')
+            ->get();
+
         return response()->json([
-            'message' => 'Accès non autorisé',
-        ], 403);
+            'Liste_des_patientes' => $patientes,
+        ]);
     }
-
-    // Récupérer les patientes associées à la badiene gox par ID
-    $patientes = Patiente::where('badien_gox_id', $badieneGoxId)->with('user')->get();
-
-    return response()->json([
-        'Liste_des_patientes' => $patientes,
-    ]);
-}
 }

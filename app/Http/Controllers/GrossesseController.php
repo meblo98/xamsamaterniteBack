@@ -3,11 +3,11 @@
 namespace App\Http\Controllers;
 
 use Carbon\Carbon;
-use App\Models\Patiente;
 use App\Models\Grossesse;
 use Illuminate\Http\Response;
 use App\Services\GrossesseService;
 use Illuminate\Support\Facades\Auth;
+use App\Services\PatientAccessService;
 use App\Http\Requests\StoreGrossesseRequest;
 use App\Http\Requests\UpdateGrossesseRequest;
 
@@ -16,7 +16,20 @@ class GrossesseController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index() {}
+    public function index()
+    {
+        $user = Auth::user();
+        $this->authorize('viewAny', Grossesse::class);
+
+        $grossesses = app(PatientAccessService::class)
+            ->accessiblePregnancies($user)
+            ->with('patiente.user')
+            ->get();
+
+        return response()->json([
+            'Liste_des_grossesses' => $grossesses,
+        ]);
+    }
 
     /**
      * Show the form for creating a new resource.
@@ -32,18 +45,12 @@ class GrossesseController extends Controller
     public function store(StoreGrossesseRequest $request)
     {
         $user = Auth::user();
-        // Vérifier si l'utilisateur a le rôle "Sage-femme"
-        if (!$user->hasRole('sage-femme')) {
-            return response()->json([
-                'message' => 'Vous n\'avez pas les autorisations nécessaires pour ajouter une grossesse.',
-            ], 403);
-        }
+        $this->authorize('create', Grossesse::class);
 
-        // Récupérer l'ID de la patiente
         $patienteId = $request->input('patiente_id');
-
-        // Récupérer la date de naissance de la patiente
-        $patiente = Patiente::find($patienteId);
+        $patiente = app(PatientAccessService::class)
+            ->accessiblePatients($user)
+            ->find($patienteId);
         if (!$patiente) {
             return response()->json([
                 'message' => 'La patiente n\'existe pas.',
@@ -80,7 +87,11 @@ class GrossesseController extends Controller
         // Mettre à jour la requête avec la date prévue pour l'accouchement
         $request->merge(['date_prevue_accouchement' => $datePrevueAccouchement]);
         // Créer la grossesse
-        $grossesse = Grossesse::create($request->all());
+        $grossesse = Grossesse::create([
+            'patiente_id' => $patiente->getKey(),
+            'date_debut' => $dateDebut,
+            'date_prevue_accouchement' => $datePrevueAccouchement,
+        ]);
 
         // Planifier les rendez-vous via le service
         GrossesseService::planifierRendezVous($grossesse);
@@ -96,12 +107,13 @@ class GrossesseController extends Controller
      */
     public function show($id)
     {
-        $grossesse = Grossesse::with('accouchement','rendezVous.consultation','conseils')->find($id);
-        if ($grossesse) {
-            return response()->json($grossesse);
-        } else {
-            return response()->json(['error' => 'Grossesse not found'], 404);
-        }
+        $grossesse = app(PatientAccessService::class)
+            ->accessiblePregnancies(Auth::user())
+            ->with('accouchement', 'rendezVous.consultation', 'conseils')
+            ->findOrFail($id);
+        $this->authorize('view', $grossesse);
+
+        return response()->json($grossesse);
     }
 
     /**
@@ -117,47 +129,29 @@ class GrossesseController extends Controller
      */
     public function update(UpdateGrossesseRequest $request, $id)
     {
-        if (!$id) {
-            return response()->json([
-                'message' => 'Grossesse non trouvée'
-            ], Response::HTTP_NOT_FOUND);
-        }
+        $grossesse = app(PatientAccessService::class)
+            ->accessiblePregnancies(Auth::user())
+            ->findOrFail($id);
+        $this->authorize('update', $grossesse);
 
-        try {
-            // Récupération de la grossesse à mettre à jour
-            $grossesse = Grossesse::find($id);
+        $grossesse->update($request->validated());
 
-            if (!$grossesse) {
-                return response()->json([
-                    'message' => 'Grossesse non trouvée'
-                ], Response::HTTP_NOT_FOUND);
-            }
-
-            // Mise à jour des données de la grossesse
-            $grossesse->update($request->all());
-
-            // Récupération des données mises à jour
-            $grossesse = $grossesse->fresh();  // Cela recharge les données depuis la base de données
-
-            return response()->json([
-                'message' => 'Grossesse mise à jour avec succès',
-                'data' => $grossesse
-            ], Response::HTTP_OK);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'message' => 'Erreur lors de la mise à jour de la grossesse',
-                'error' => $e->getMessage()
-            ], Response::HTTP_INTERNAL_SERVER_ERROR);
-        }
+        return response()->json([
+            'message' => 'Grossesse mise à jour avec succès',
+            'data' => $grossesse->fresh(),
+        ], Response::HTTP_OK);
     }
 
 
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(Grossesse $grossesse)
+    public function destroy($id)
     {
-        //
+        $accessiblePregnancy = app(PatientAccessService::class)
+            ->accessiblePregnancies(Auth::user())
+            ->findOrFail($id);
+
+        $this->authorize('delete', $accessiblePregnancy);
     }
 }

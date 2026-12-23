@@ -97,9 +97,10 @@ Toutes les routes ci-dessous sont préfixées par `/api`.
 | `/accouchements` | Accouchements |
 | `/structure` | Structures de santé |
 
-Les routes de ressources utilisent les verbes HTTP standards (`GET`, `POST`,
-`PUT`, `PATCH`, `DELETE`). Certaines opérations sont protégées par JWT ou
-Sanctum.
+Toutes les routes API sauf `POST /login` exigent un JWT valide via `auth:api`.
+Les ressources utilisent les verbes HTTP standards (`GET`, `POST`, `PUT`,
+`PATCH`, `DELETE`). Les autorisations par rôle et par dossier restent à
+compléter avant un usage avec de vraies données.
 
 ## Tests
 
@@ -120,13 +121,13 @@ php artisan l5-swagger:generate
 
 ## Docker
 
-Le fichier `docker-compose.yml` contient encore des marqueurs de conflit Git
-(`<<<<<<<`, `=======`, `>>>>>>>`) et ne peut pas être utilisé en l'état.
-
-Le `Dockerfile` est prévu pour PHP 8.3 et expose le port 8181. Sa commande de
-démarrage exécute `migrate:refresh` et `db:seed` : elle réinitialise la base à
-chaque démarrage et doit donc être revue avant toute utilisation en
-développement partagé ou en production.
+Le `Dockerfile` expose le port 8181. Le démarrage ne lance ni migration, ni
+seed, ni génération de clés. Configurez `APP_KEY`, `JWT_SECRET`,
+`AI_INTERNAL_TOKEN` et `DB_PASSWORD` dans l'environnement Compose. La première
+migration doit être lancée explicitement après vérification de la base, avec
+`php artisan migrate --force` depuis le conteneur si nécessaire. N'utilisez pas
+`migrate:fresh` ni `migrate:refresh` sur une base contenant des données à
+conserver.
 
 ## Structure
 

@@ -25,15 +25,8 @@ RUN chown -R www-data:www-data /app
 
 RUN composer install --no-interaction --prefer-dist --optimize-autoloader --verbose
 
-RUN composer require php-open-source-saver/jwt-auth
-
 RUN php artisan storage:link
 
-CMD php artisan vendor:publish --provider="PHPOpenSourceSaver\JWTAuth\Providers\LaravelServiceProvider" && \
-    php artisan key:generate && \
-    php artisan migrate:refresh && \
-    php artisan db:seed && \
-    php artisan jwt:secret && \
-    php artisan serve --host=0.0.0.0 --port=8181
+CMD ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8181"]
 
 EXPOSE 8181

@@ -19,7 +19,7 @@ class StorePatienteRequest extends FormRequest
             'nom' => ['required', 'string', 'max:255'],
             'adresse' => ['required', 'string', 'max:255'],
             'email' => ['nullable', 'string', 'email', 'max:255', 'unique:users,email'],
-            // 'telephone' => ['required', 'digits_between:9,15', 'unique:users,telephone'],
+            'telephone' => ['required', 'integer', 'min:0', 'unique:users,telephone'],
             // 'password' => ['required', 'string', 'min:8', 'confirmed'],
             // 'lieu_de_naissance' => ['required', 'string', 'max:255'],
             'date_de_naissance' => ['required', 'date'],

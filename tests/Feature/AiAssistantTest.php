@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -9,6 +10,8 @@ class AiAssistantTest extends TestCase
 {
     public function test_it_proxies_a_chat_request(): void
     {
+        $this->actingAs(new User(), 'api');
+
         Http::fake([
             config('ai.url') . '/chat' => Http::response([
                 'answer' => 'Réponse test',
@@ -47,6 +50,8 @@ class AiAssistantTest extends TestCase
 
     public function test_it_requires_explicit_consent(): void
     {
+        $this->actingAs(new User(), 'api');
+
         $response = $this->postJson('/api/ai/chat', [
             'message' => 'Bonjour',
             'language' => 'fr',
@@ -55,5 +60,15 @@ class AiAssistantTest extends TestCase
 
         $response->assertUnprocessable()
             ->assertJsonValidationErrors('consent');
+    }
+
+    public function test_sensitive_resources_reject_anonymous_requests(): void
+    {
+        $this->getJson('/api/patientes')->assertUnauthorized();
+        $this->postJson('/api/ai/chat', [
+            'message' => 'Bonjour',
+            'language' => 'fr',
+            'consent' => true,
+        ])->assertUnauthorized();
     }
 }

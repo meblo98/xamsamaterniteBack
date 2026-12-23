@@ -18,75 +18,49 @@ use App\Http\Controllers\AccouchementController;
 use App\Http\Controllers\StructureSanteController;
 use App\Http\Controllers\AiAssistantController;
 
-Route::get('/user', function (Request $request) {
-    return $request->user();
-})->middleware('auth:sanctum');
-
-// authentification
-
 Route::post('login', [AuthController::class, 'login']);
-Route::post('logout', [AuthController::class, 'logout']);
-Route::post('profil',[AuthController::class, 'update']);
-Route::get('user-profile',[AuthController::class, 'getUserProfile']);
 
-// assistant IA
-Route::post('ai/chat', [AiAssistantController::class, 'chat'])
-    ->middleware('throttle:30,1');
+Route::middleware('auth:api')->group(function () {
+    Route::get('/user', function (Request $request) {
+        return $request->user();
+    });
 
+    Route::post('logout', [AuthController::class, 'logout']);
+    Route::post('profil', [AuthController::class, 'update']);
+    Route::get('user-profile', [AuthController::class, 'getUserProfile']);
 
-//  gestion des sage-femmes
+    Route::post('ai/chat', [AiAssistantController::class, 'chat'])
+        ->middleware('throttle:30,1');
 
-Route::resource('sages-femmes', SageFemmeController::class);
-Route::put('/sage-femmes/{id}/archive', [SageFemmeController::class, 'archive']);
+    Route::resource('sages-femmes', SageFemmeController::class);
+    Route::put('/sage-femmes/{id}/archive', [SageFemmeController::class, 'archive']);
 
+    Route::resource('patientes', PatienteController::class);
+    Route::get('patientes-badiene/{badieneGoxId}', [PatienteController::class, 'getPatientesByBadieneGox']);
+    Route::resource('grossesses', GrossesseController::class);
 
-// gestion des patientes
+    Route::resource('consultations', ConsultatonController::class);
+    Route::get('consultations/patient/{patientId}', [ConsultatonController::class, 'getConsultationsByPatient']);
 
-Route::resource('patientes', PatienteController::class);
-Route::get('patientes-badiene/{badieneGoxId}', [PatienteController::class, 'getPatientesByBadieneGox']);
-Route::resource('grossesses', GrossesseController::class);
+    Route::resource('rv', RendezVousController::class);
+    Route::get('/patients/{id}/rendezvous', [RendezVousController::class, 'getRendezvousByPatiente']);
 
-// gestion des consultations
+    Route::resource('badiene-gox', BadienGoxController::class);
 
-Route::resource('consultations', ConsultatonController::class);
-Route::get('consultations/patient/{patientId}', [ConsultatonController::class, 'getConsultationsByPatient']);
+    Route::resource('campagnes', CampagneController::class);
+    Route::post('campagnes/{id}', [CampagneController::class, 'modifier']);
 
-// gestion des rendez-vous
+    Route::resource('conseils', ConseilController::class);
+    Route::get('conseils/{id}/patiente', [ConseilController::class, 'getConseilsForPatiente']);
 
-Route::resource('rv', RendezVousController::class);
-Route::get('/patients/{id}/rendezvous', [RendezVousController::class, 'getRendezvousByPatiente']);
+    Route::resource('visites', VisiteController::class);
 
-// gestion des badiène gox
+    Route::resource('vaccinations', VaccinationController::class);
+    Route::get('/vaccinations/enfant/{enfant_id}', [VaccinationController::class, 'vaccinationsByEnfant']);
 
-Route::resource('badiene-gox', BadienGoxController::class)
-    ->middleware('auth:api');
+    Route::get('/accouchements/patiente/{patiente_id}', [AccouchementController::class, 'getAccouchementsByPatiente']);
+    Route::resource('accouchements', AccouchementController::class);
 
-// gestion des campagnes
-
-Route::resource('campagnes', CampagneController::class);
-Route::post('campagnes/{id}', [CampagneController::class, 'modifier']);
-
-// gestion des conseils
-
-Route::resource('conseils', ConseilController::class);
-Route::get('conseils/{id}/patiente', [Conseilcontroller::class,'getConseilsForPatiente']);
-
-// gestion des visites
-Route::resource('visites', VisiteController::class);
-
-// gestion des vaccinations
-
-Route::resource('vaccinations', VaccinationController::class);
-Route::get('/vaccinations/enfant/{enfant_id}', [VaccinationController::class, 'vaccinationsByEnfant']);
-// gestion des accouchements
-
-Route::get('/accouchements/patiente/{patiente_id}', [AccouchementController::class, 'getAccouchementsByPatiente']);
-Route::resource('accouchements', AccouchementController::class);
-
-// gestion des enfants
-
-Route::resource('enfants', EnfantController::class);
-
-// structure de santé
-
-Route::resource('structure', StructureSanteController::class);
+    Route::resource('enfants', EnfantController::class);
+    Route::resource('structure', StructureSanteController::class);
+});
