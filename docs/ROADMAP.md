@@ -9,8 +9,10 @@ sanitaires comme fiables.
 1. **Autorisation des dossiers.** Définir une matrice rôles/actions/ressources,
    puis appliquer policies ou gates Laravel et filtrage par patiente affectée.
    Ajouter des tests d’accès horizontal et vertical pour chaque rôle.
-   La première tranche couvre maintenant les routes patiente/grossesse; les
-   ressources cliniques restantes sont encore à sécuriser.
+   Les lots A à D sont maintenant couverts par portée, policy et tests. Les
+   visites échouent fermé faute de schéma; l’autorisation reste un P0 ouvert
+   pour les règles métier non décidées, les anciens fichiers publics et les
+   revues sanitaires encore nécessaires.
 2. **Sources médicales approuvées.** Reclasser les textes de test, définir les
    sources autorisées et faire valider chaque document par un professionnel
    compétent avant ingestion. Les réponses sans preuve suffisante doivent

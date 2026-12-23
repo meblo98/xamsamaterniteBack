@@ -22,9 +22,9 @@ class UpdateRendezVousRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'visite_id' => 'nullable|exists:visites,id',
-            'vaccination_id' => 'nullable|exists:vaccinations,id',
-            'date_rv' => 'sometimes|date',
+            'libelle' => ['sometimes', 'required', 'string', 'max:255'],
+            'date_rv' => ['sometimes', 'required', 'date'],
+            'statut' => ['sometimes', 'required', 'boolean'],
         ];
     }
 }

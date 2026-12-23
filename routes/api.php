@@ -18,7 +18,7 @@ use App\Http\Controllers\AccouchementController;
 use App\Http\Controllers\StructureSanteController;
 use App\Http\Controllers\AiAssistantController;
 
-Route::post('login', [AuthController::class, 'login']);
+Route::post('login', [AuthController::class, 'login'])->middleware('throttle:5,1');
 
 Route::middleware('auth:api')->group(function () {
     Route::get('/user', function (Request $request) {
@@ -49,9 +49,11 @@ Route::middleware('auth:api')->group(function () {
 
     Route::resource('campagnes', CampagneController::class);
     Route::post('campagnes/{id}', [CampagneController::class, 'modifier']);
+    Route::get('campagnes/{id}/image', [CampagneController::class, 'image'])->name('campagnes.image');
 
     Route::resource('conseils', ConseilController::class);
     Route::get('conseils/{id}/patiente', [ConseilController::class, 'getConseilsForPatiente']);
+    Route::get('conseils/{id}/image', [ConseilController::class, 'image'])->name('conseils.image');
 
     Route::resource('visites', VisiteController::class);
 

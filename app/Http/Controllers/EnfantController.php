@@ -2,135 +2,117 @@
 
 namespace App\Http\Controllers;
 
-use DB;
-use App\Models\Enfant;
-use Illuminate\Http\Request;
-use App\Services\EnfantService;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Auth;
 use App\Http\Requests\StoreEnfantRequest;
 use App\Http\Requests\UpdateEnfantRequest;
-use App\Models\Accouchement;
+use App\Models\Enfant;
+use App\Services\EnfantService;
+use App\Services\PatientAccessService;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
 
 class EnfantController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
-    // Lister tous les enfants
     public function index()
     {
-        $enfants = Enfant::with('accouchement.grossesse.patiente.user')->get();
-        return response()->json([
-            'Liste_des_enfants' => $enfants
-        ], Response::HTTP_OK);
+        $this->authorize('viewAny', Enfant::class);
+
+        $enfants = app(PatientAccessService::class)
+            ->accessibleChildren(Auth::user())
+            ->with('accouchement.grossesse.patiente.user')
+            ->get();
+
+        return response()->json(['Liste_des_enfants' => $enfants], Response::HTTP_OK);
     }
 
-    /**
-     * Show the form for creating a new resource.
-     */
     public function create()
     {
-        //
+        // API resource compatibility; no data is returned by this endpoint.
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
-    // Créer un nouvel enfant
     public function store(StoreEnfantRequest $request)
     {
-        $user = Auth::user();
-        // Vérifier si l'utilisateur a le rôle "Sage-femme"
-        if (!$user->hasRole('sage-femme')) {
+        $validated = $request->validated();
+        $accouchement = app(PatientAccessService::class)
+            ->accessibleDeliveries(Auth::user())
+            ->findOrFail($validated['accouchement_id']);
+        $this->authorize('create', [Enfant::class, $accouchement]);
+
+        if (!$accouchement->date) {
             return response()->json([
-                'message' => 'Vous n\'avez pas les autorisations nécessaires pour ajouter un enfant.',
-            ], 403);
+                'message' => 'La date de l’accouchement est requise.',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
-        // Récupérer la date d'accouchement
-        $accouchement = Accouchement::where('id', $request->input('accouchement_id'))->first();
-        // Remplacer la date de naissance par la date d'accouchement
-        // Vérifier si la date d'accouchement est définie
-        if (!is_null($accouchement->date)) {
-            // Remplacer la date de naissance par la date d'accouchement
-            $request->merge(['date_naissance' => $accouchement->date]);
-        } else {
-            // Gérer le cas où la date d'accouchement est null
-            // Par exemple, vous pouvez renvoyer une erreur ou une réponse personnalisée
-            return response()->json(['message' => 'La date d\'accouchement est requise.'], 422);
-        }
+
+        $data = [
+            'nom' => $validated['nom'],
+            'prenom' => $validated['prenom'],
+            'lieu_naissance' => $validated['lieu_naissance'],
+            'sexe' => $validated['sexe'],
+            'accouchement_id' => $accouchement->getKey(),
+            // The delivery record is the source for the child's birth date.
+            'date_naissance' => $accouchement->date,
+        ];
+
         try {
-            $enfant = \DB::transaction(function () use ($request) {
-
-                // Créer l'enfant avec les données mises à jour
-                $enfant = Enfant::create($request->all());
-
-                // Planifier les rendez-vous via le service
+            $enfant = DB::transaction(function () use ($data) {
+                $enfant = Enfant::query()->create($data);
                 EnfantService::planifierVaccinations($enfant);
 
-                return $enfant; // Retourner l'instance créée
+                return $enfant;
             });
-        } catch (\Exception $e) {
-            // Log the error or send a response with an error message
-            Log::error($e->getMessage());
-            return response()->json(['message' => 'Erreur lors de la création de l\'enfant ' . $e->getMessage()], 500);
+        } catch (Throwable $exception) {
+            Log::error('Child record creation failed.', [
+                'exception' => $exception::class,
+            ]);
+
+            return response()->json([
+                'message' => 'Erreur lors de la création de l’enfant.',
+            ], Response::HTTP_INTERNAL_SERVER_ERROR);
         }
 
         return response()->json($enfant, Response::HTTP_CREATED);
     }
 
-    /**
-     * Display the specified resource.
-     */
-    // Afficher un enfant spécifique
     public function show($id)
     {
-        $enfant = Enfant::with('accouchement.grossesse.patiente.user')->findOrFail($id);
+        $enfant = app(PatientAccessService::class)
+            ->accessibleChildren(Auth::user())
+            ->with('accouchement.grossesse.patiente.user')
+            ->findOrFail($id);
+        $this->authorize('view', $enfant);
+
         return response()->json($enfant, Response::HTTP_OK);
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     */
     public function edit(Enfant $enfant)
     {
-        //
+        // API resource compatibility; no data is returned by this endpoint.
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
-    // Mettre à jour un enfant
-    public function update(Request $request, $id)
+    public function update(UpdateEnfantRequest $request, $id)
     {
-        $request->validate([
-            'nom' => 'nullable|string',
-            'prenom' => 'nullable|string',
-            'lieu_naissance' => 'nullable|string',
-            'sexe' => 'nullable|string',
-            'date_naissance' => 'nullable|date',
-            'accouchement_id' => 'nullable|exists:accouchements,id'
-        ]);
+        $enfant = app(PatientAccessService::class)
+            ->accessibleChildren(Auth::user())
+            ->findOrFail($id);
+        $this->authorize('update', $enfant);
 
-        $enfant = Enfant::findOrFail($id);
-        $enfant->update($request->all());
+        $enfant->update($request->validated());
 
-        return response()->json($enfant, Response::HTTP_OK);
+        return response()->json($enfant->fresh(), Response::HTTP_OK);
     }
 
-
-    /**
-     * Remove the specified resource from storage.
-     */
-    // Supprimer un enfant
     public function destroy($id)
     {
-        $enfant = Enfant::findOrFail($id);
-        $enfant->delete();
+        $enfant = app(PatientAccessService::class)
+            ->accessibleChildren(Auth::user())
+            ->findOrFail($id);
+        $this->authorize('delete', $enfant);
 
         return response()->json([
-            'message' => 'Enfant supprimé'
-        ], Response::HTTP_OK);
+            'message' => 'La suppression d’un enfant n’est pas autorisée.',
+        ], Response::HTTP_FORBIDDEN);
     }
 }

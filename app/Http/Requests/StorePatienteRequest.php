@@ -21,7 +21,7 @@ class StorePatienteRequest extends FormRequest
             'email' => ['nullable', 'string', 'email', 'max:255', 'unique:users,email'],
             'telephone' => ['required', 'integer', 'min:0', 'unique:users,telephone'],
             // 'password' => ['required', 'string', 'min:8', 'confirmed'],
-            // 'lieu_de_naissance' => ['required', 'string', 'max:255'],
+            'lieu_de_naissance' => ['required', 'string', 'max:255'],
             'date_de_naissance' => ['required', 'date'],
             'profession' => ['required', 'string', 'max:255'],
             'badien_gox_id' => ['nullable', 'exists:badien_goxes,id'],

@@ -5,129 +5,92 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreStructureSanteRequest;
 use App\Http\Requests\UpdateStructureSanteRequest;
 use App\Models\StructureSante;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Auth;
+use Symfony\Component\HttpFoundation\Response;
 
 class StructureSanteController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
     public function index()
     {
-        try {
-            // Récupérer toutes les structures de santé avec pagination
-            // $structuresSante = StructureSante::paginate(10); // 10 items per page
+        $this->authorize('viewAny', StructureSante::class);
 
-            $structuresSante = StructureSante::all();
-
-            // Retourner les détails en réponse JSON
-            return response()->json([
-                'structures_sante' => $structuresSante,
-            ], 200);
-        } catch (\Exception $e) {
-            // Log des erreurs et retour d'une réponse d'erreur
-            Log::error('Erreur lors de la récupération des structures de santé: ' . $e->getMessage());
-            return response()->json([
-                'error' => 'Erreur lors de la récupération des structures de santé.',
-            ], 500);
+        $query = StructureSante::query();
+        if (Auth::user()->hasRole('sage-femme')) {
+            $structureId = Auth::user()->sageFemme?->structure_sante_id;
+            $query->whereKey($structureId ?? 0);
         }
+
+        return response()->json([
+            'structures_sante' => $query->get(),
+        ], Response::HTTP_OK);
     }
 
-    /**
-     * Show the form for creating a new resource.
-     */
     public function create()
     {
-        //
+        $this->authorize('viewAny', StructureSante::class);
     }
 
-    /**
- * Store a newly created resource in storage.
- */
-public function store(StoreStructureSanteRequest $request)
-{
-    try {
-        $structureSante = new StructureSante();
-        $structureSante->nom = $request->input('nom');
-        $structureSante->lieu = $request->input('lieu');
-        $structureSante->district_sanitaire_id = $request->input('district_sanitaire_id');
-        $structureSante->save();
+    public function store(StoreStructureSanteRequest $request)
+    {
+        $this->authorize('create', StructureSante::class);
+        $structureSante = StructureSante::query()->create($request->validated());
 
         return response()->json([
             'message' => 'Structure de santé créée avec succès.',
-        ], 201);
-    } catch (\Exception $e) {
-        Log::error('Erreur lors de la création de la structure de santé: ' . $e->getMessage());
-        return response()->json([
-            'error' => 'Erreur lors de la création de la structure de santé.',
-        ], 500);
+            'structure_sante' => $structureSante,
+        ], Response::HTTP_CREATED);
     }
-}
 
-    /**
-     * Display the specified resource.
-     */
     public function show($id)
     {
-        try {
-            $structureSante = StructureSante::findOrFail($id);
-            return response()->json([
-                'structure_sante' => $structureSante,
-            ], 200);
-        } catch (\Exception $e) {
-            Log::error('Erreur lors de la récupération de la structure de santé: ' . $e->getMessage());
-            return response()->json([
-                'error' => 'Erreur lors de la récupération de la structure de santé.',
-            ], 500);
+        $this->authorize('viewAny', StructureSante::class);
+        $query = StructureSante::query();
+        if (Auth::user()->hasRole('sage-femme')) {
+            $query->whereKey(Auth::user()->sageFemme?->structure_sante_id ?? 0);
         }
+
+        $structureSante = $query->findOrFail($id);
+        $this->authorize('view', $structureSante);
+
+        return response()->json(['structure_sante' => $structureSante], Response::HTTP_OK);
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit(StructureSante $structureSante)
+    public function edit($id)
     {
-        //
+        $this->authorize('viewAny', StructureSante::class);
+        $structureSante = $this->accessibleStructures()->findOrFail($id);
+        $this->authorize('view', $structureSante);
     }
 
-  /**
- * Update the specified resource in storage.
- */
-public function update(UpdateStructureSanteRequest $request, StructureSante $structureSante)
-{
-    try {
-        $structureSante->nom = $request->input('nom');
-        $structureSante->lieu = $request->input('lieu');
-        $structureSante->district_sanitaire_id = $request->input('district_sanitaire_id');
-        $structureSante->save();
+    public function update(UpdateStructureSanteRequest $request, $id)
+    {
+        $this->authorize('viewAny', StructureSante::class);
+        $structureSante = $this->accessibleStructures()->findOrFail($id);
+        $this->authorize('update', $structureSante);
+        $structureSante->update($request->validated());
 
         return response()->json([
             'message' => 'Structure de santé mise à jour avec succès.',
-        ], 200);
-    } catch (\Exception $e) {
-        Log::error('Erreur lors de la mise à jour de la structure de santé: ' . $e->getMessage());
-        return response()->json([
-            'error' => 'Erreur lors de la mise à jour de la structure de santé.',
-        ], 500);
+            'structure_sante' => $structureSante->fresh(),
+        ], Response::HTTP_OK);
     }
-}
 
-   /**
- * Remove the specified resource from storage.
- */
-public function destroy(StructureSante $structureSante)
-{
-    try {
-        $structureSante->delete();
-
-        return response()->json([
-            'message' => 'Structure de santé supprimée avec succès.',
-        ], 200);
-    } catch (\Exception $e) {
-        Log::error('Erreur lors de la suppression de la structure de santé: ' . $e->getMessage());
-        return response()->json([
-            'error' => 'Erreur lors de la suppression de la structure de santé.',
-        ], 500);
+    public function destroy($id)
+    {
+        $this->authorize('viewAny', StructureSante::class);
+        $structureSante = $this->accessibleStructures()->findOrFail($id);
+        $this->authorize('delete', $structureSante);
     }
-}
+
+    private function accessibleStructures()
+    {
+        $query = StructureSante::query();
+        if (Auth::user()->hasRole('sage-femme')) {
+            $query->whereKey(Auth::user()->sageFemme?->structure_sante_id ?? 0);
+        } elseif (!Auth::user()->hasRole('admin')) {
+            $query->whereRaw('1 = 0');
+        }
+
+        return $query;
+    }
 }

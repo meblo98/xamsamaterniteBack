@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Log;
 use App\Services\PatientAccessService;
 use App\Http\Requests\StorePatienteRequest;
 use App\Http\Requests\UpdatePatienteRequest;
@@ -51,7 +53,7 @@ public function store(StorePatienteRequest $request)
         'Cette badiène gox ne dépend pas de votre structure.',
     );
 
-    $password = $this->generateRandomPassword();
+    $password = Str::random(32);
     try {
         $patiente = \DB::transaction(function () use ($request, $password, $sageFemmeId) {
             // Création de l'utilisateur
@@ -90,21 +92,14 @@ public function store(StorePatienteRequest $request)
         return response()->json([
             'message' => 'Patiente créée avec succès',
             'patiente' => $patiente,
-            'mot de passe' => $password,
         ], 201);
     } catch (\Exception $e) {
+        Log::error('Patient record creation failed.', ['exception' => $e::class]);
         return response()->json([
             'message' => 'Erreur lors de la création de la patiente',
-            'error' => $e->getMessage(),
         ], 500);
     }
 }
-
-    // Fonction pour générer un mot de passe aléatoire
-    private function generateRandomPassword($length = 8)
-    {
-        return substr(str_shuffle('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'), 0, $length);
-    }
 
     // Fonction pour envoyer un SMS via Twilio
     private function sendSms($telephone, $password)

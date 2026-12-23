@@ -2,65 +2,38 @@
 
 namespace App\Policies;
 
+use App\Models\Grossesse;
 use App\Models\RendezVous;
 use App\Models\User;
-use Illuminate\Auth\Access\Response;
+use App\Services\PatientAccessService;
 
 class RendezVousPolicy
 {
-    /**
-     * Determine whether the user can view any models.
-     */
     public function viewAny(User $user): bool
     {
-        //
+        return $user->hasAnyRole(['admin', 'sage-femme', 'patiente']);
     }
 
-    /**
-     * Determine whether the user can view the model.
-     */
     public function view(User $user, RendezVous $rendezVous): bool
     {
-        //
+        return app(PatientAccessService::class)
+            ->accessibleRendezVous($user)
+            ->whereKey($rendezVous->getKey())
+            ->exists();
     }
 
-    /**
-     * Determine whether the user can create models.
-     */
-    public function create(User $user): bool
+    public function create(User $user, ?Grossesse $grossesse = null): bool
     {
-        //
+        return app(PatientAccessService::class)->canCreateRendezVous($user, $grossesse);
     }
 
-    /**
-     * Determine whether the user can update the model.
-     */
     public function update(User $user, RendezVous $rendezVous): bool
     {
-        //
+        return app(PatientAccessService::class)->canManageRendezVous($user, $rendezVous);
     }
 
-    /**
-     * Determine whether the user can delete the model.
-     */
     public function delete(User $user, RendezVous $rendezVous): bool
     {
-        //
-    }
-
-    /**
-     * Determine whether the user can restore the model.
-     */
-    public function restore(User $user, RendezVous $rendezVous): bool
-    {
-        //
-    }
-
-    /**
-     * Determine whether the user can permanently delete the model.
-     */
-    public function forceDelete(User $user, RendezVous $rendezVous): bool
-    {
-        //
+        return false;
     }
 }

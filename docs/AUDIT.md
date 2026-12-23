@@ -25,13 +25,13 @@ fichiers `.md` et `.txt` du répertoire configuré.
 | ID | Constat et preuve | État après stabilisation |
 | --- | --- | --- |
 | P0-01 | Le Compose backend contenait des marqueurs de conflit; son Dockerfile exécutait `migrate:refresh`, `db:seed` et régénérait les clés à chaque démarrage. | **Corrigé.** Compose est valide. Le démarrage lance seulement Laravel; migrations, seed et clés ne sont plus modifiés au démarrage. `.dockerignore` exclut les fichiers `.env` du contexte/image. |
-| P0-02 | Les routes de dossiers et plusieurs routes de compte étaient accessibles sans authentification; seul `badiene-gox` avait `auth:api`, et `/user` utilisait Sanctum alors que le client émet un JWT. | **Corrigé pour l’authentification.** Toutes les routes API sauf `POST /login` exigent maintenant `auth:api`. Le client Axios lit le token à chaque requête. **L’autorisation reste ouverte :** un compte connecté peut encore interroger des ressources sans filtrage complet par rôle ou par dossier. |
+| P0-02 | Les routes de dossiers et plusieurs routes de compte étaient accessibles sans authentification; seul `badiene-gox` avait `auth:api`, et `/user` utilisait Sanctum alors que le client émet un JWT. | **Corrigé pour l’authentification.** Toutes les routes API sauf `POST /login` exigent `auth:api`; le login a désormais une limite de débit. Les contrôles de rôle et de portée restent suivis sous P0-08. |
 | P0-03 | Le service worker avait une stratégie `NetworkFirst` qui pouvait mettre en cache toutes les réponses `/api`, y compris des données de santé. | **Corrigé dans les sources.** Seules les ressources statiques sont précachées; les réponses API ne le sont plus. Au démarrage, le frontend supprime aussi l’ancien cache `api-cache`. |
 | P0-04 | Une case présentée comme conservation locale était obligatoire pour envoyer une requête à l’IA. | **Corrigé.** L’accord au traitement IA et l’enregistrement local facultatif sont deux choix distincts. Décocher la conservation supprime l’historique local sauvegardé. |
 | P0-05 | Le token interne avait une valeur de démonstration connue dans les exemples et Compose. | **Corrigé avec échec fermé.** Les exemples sont vides, Compose exige une variable explicite et FastAPI rejette les valeurs de démonstration courantes. Le `.env` backend local contenait encore une valeur de démonstration au moment de l’audit; elle n’a pas été affichée ni modifiée. Le service refusera les appels tant qu’un vrai jeton n’y sera pas configuré. |
 | P0-06 | Les règles d’urgence ne couvrent qu’un petit nombre de formulations en français. Une absence de correspondance ne garantit pas l’absence de danger. Les coordonnées téléphoniques écrites dans le prompt et la réponse n’étaient reliées à aucun référentiel vérifié. | **Partiel, bloquant.** Les numéros non vérifiés ont été retirés. Les règles restent insuffisantes et doivent être validées par des professionnels; aucune adresse ou coordination d’urgence vérifiée n’est présente. |
 | P0-07 | `documents/validated` contient des textes de démonstration sans URL, organisation, date ni validation traçable. Le retriever les charge quand même. Le nom du répertoire ne constitue pas une preuve d’approbation. | **Ouvert, bloquant.** Le pipeline d’approbation demandé n’existe pas. Il faut établir une validation sanitaire et une règle d’exclusion avant de présenter les réponses comme sourcées. Aucun document ni référence n’a été inventé ou promu pendant cette intervention. |
-| P0-08 | Les routes sont maintenant authentifiées mais les contrôleurs ne montrent pas de contrôle systématique du rôle et de l’appartenance d’un dossier avant lecture ou modification. | **Partiellement corrigé.** Policies et portées sont en place pour `patientes`, `patientes-badiene` et `grossesses`. Les autres ressources cliniques restent ouvertes à tout utilisateur authentifié et bloquent toujours les données réelles. |
+| P0-08 | Les routes étaient authentifiées sans vérification systématique du rôle, de la portée ou des données chargées en relation. | **Partiellement corrigé, P0 encore ouvert.** Policies et tests couvrent patientes, badiène gox, grossesses, enfants, vaccinations, accouchements, consultations, rendez-vous, conseils, campagnes, comptes sages-femmes et structures. Les routes secondaires et relations imbriquées grossesse sont filtrées. Visites échoue fermé, car son modèle n’a pas de migration/table. La visibilité de contenu, plusieurs accès cliniques et les fichiers publics historiques restent sans règle validée. |
 | P0-09 | Le dossier `xamsamaterniteFront/dist` contient un service worker généré qui embarque encore l’ancienne règle de cache `/api`. Le build final de cette intervention a été écrit dans `/tmp` pour ne pas écraser les artefacts suivis. | **Ouvert avant déploiement statique.** Régénérer `dist` avec `VITE_API_URL` défini, puis vérifier le nouveau `sw.js` avant de servir ces artefacts. Le Dockerfile frontend construit déjà une sortie à partir des sources. |
 
 ## Constats P1 — à traiter avant un pilote encadré
@@ -56,13 +56,13 @@ fichiers `.md` et `.txt` du répertoire configuré.
 - Le frontend conserve le JWT dans `localStorage`; le risque d’exposition en
   cas de XSS reste à traiter. L’URL API est désormais configurable par
   `VITE_API_URL`; le fallback local reste prévu pour le développement.
-- Les routes ont un garde JWT. Les policies couvrent maintenant patientes et
-  grossesses, mais les permissions et portées d’enfant, vaccination,
-  accouchement, consultation, visite, rendez-vous, conseil et campagne restent
-  à appliquer. Les validations d’autres contrôleurs doivent être revues.
-- La route `POST /login` ne déclare pas de limitation de débit. La méthode de
-  mise à jour du profil contient une validation vide; ajouter des règles
-  d’entrée explicites et tester les tentatives répétées avant pilote.
+- Policies et portées couvrent patientes, grossesses, santé infantile,
+  accouchements, consultations, rendez-vous, conseils, campagnes, badiène gox,
+  sages-femmes et structures. Le schéma Visite manque et ses routes sont
+  fermées; les règles métier et contenus non modélisés restent à valider.
+- **Corrigé côté sources (23 décembre 2026).** `POST /login` est limité à cinq
+  tentatives par minute. Le profil valide ses champs autorisés, ignore rôle et
+  rattachement et exige l’ancien mot de passe pour le remplacer.
 - Il existe des tests Laravel, mais aucun test AI ni script de test frontend.
   Aucun workflow GitHub Actions n’a été identifié dans les trois instantanés.
   Les tests Laravel passent avec des dépréciations dans l’environnement local.
@@ -111,3 +111,31 @@ fichiers `.md` et `.txt` du répertoire configuré.
 
 Les vérifications n’ont pas lancé de conteneur, appelé Ollama, utilisé de vraie
 base ni évalué la qualité médicale des réponses.
+
+## Mise à jour P0 autorisations — 23 décembre 2026
+
+- Lot A enfants/vaccinations : filtres via accouchement/grossesse/patiente,
+  policies, champs de mutation restreints et suppressions refusées.
+- Lot B accouchements/consultations : portée par grossesse, patiente et
+  sage-femme; lecture patient limitée à son accouchement. Les consultations ne
+  sont pas renvoyées par les relations grossesse à la patiente.
+- Lot C rendez-vous : portée grossesse/patiente; une patiente consulte ses
+  propres dates mais ne reçoit pas la consultation liée.
+- Lot D conseils/campagnes : accès interne admin/auteur·rice; pas de contenu
+  patient tant que la publication n’est pas modélisée et validée. Les nouvelles
+  images sont privées; les anciennes images sous `public/storage` restent à
+  inventorier et déplacer avant un déploiement réel.
+- Le modèle Visite n’a aucune migration/table; ses routes renvoient 403 pour
+  tous. Une décision sur le schéma et la portée est requise.
+- Les routes de comptes/structures ont été restreintes; les suppressions
+  sensibles sont refusées et les API ne renvoient plus les mots de passe
+  générés pour les comptes patients/badiène.
+- L’audit de `routes/api.php` n’a trouvé aucune route d’export, de notification,
+  de gestion des permissions ou de contrôleur administratif autonome. Les
+  routes IA sont protégées par la garde interne du dépôt AI; aucune ouverture
+  réseau publique n’a été vérifiée dans cette intervention.
+- Les dépréciations PHPUnit restent dans les dépendances/environnement; aucune
+  mise à jour globale n’a été faite.
+- Vérification complète après les changements : 28 tests dépréciés, 1 test
+  passé, 277 assertions et aucun échec; `php artisan route:list --except-vendor`
+  affiche 108 routes; `php -l` et `git diff --check` réussissent.

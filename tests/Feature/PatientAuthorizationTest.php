@@ -44,6 +44,7 @@ class PatientAuthorizationTest extends TestCase
         $this->putJson("/api/patientes/{$assignedPatient->id}", [
             'profession' => 'Profession mise à jour',
         ])->assertOk();
+        $this->deleteJson("/api/patientes/{$assignedPatient->id}")->assertForbidden();
         $this->putJson("/api/grossesses/{$assignedPregnancy->id}", [
             'date_debut' => '2026-01-02',
             'statut' => 'en_cours',
@@ -145,6 +146,8 @@ class PatientAuthorizationTest extends TestCase
             ->assertJsonCount(2, 'Liste_des_patientes');
         $this->getJson("/api/patientes/{$firstPatient->id}")->assertOk();
         $this->getJson("/api/patientes/{$secondPatient->id}")->assertOk();
+        $this->deleteJson("/api/patientes/{$firstPatient->id}")->assertForbidden();
+        $this->assertDatabaseHas('patientes', ['id' => $firstPatient->id]);
     }
 
     private function createUser(string $role): User

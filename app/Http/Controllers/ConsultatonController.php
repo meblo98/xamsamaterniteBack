@@ -2,148 +2,107 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Patiente;
-use App\Models\Consultaton;
-use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Auth;
 use App\Http\Requests\StoreConsultatonRequest;
 use App\Http\Requests\UpdateConsultatonRequest;
-use App\Models\Grossesse;
-use App\Models\RendezVous;
+use App\Models\Consultaton;
+use App\Services\PatientAccessService;
+use Illuminate\Support\Facades\Auth;
+use Symfony\Component\HttpFoundation\Response;
 
 class ConsultatonController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
     public function index()
     {
-        $user = Auth::user(); // Récupère l'utilisateur connecté
-        // $sageFemmeId = $user->sageFemme->id; // Récupère l'id de la sage-femme associée à l'utilisateur
+        $this->authorize('viewAny', Consultaton::class);
 
-        // $consultations = Consultaton::where('sage_femme_id', $sageFemmeId)->get();
-        if ($user->hasRole('sage-femme')) {
-            $sageFemmeId = $user->sageFemme->id; // Récupère l'id de la sage-femme associée à l'utilisateur
-            $consultations = Consultaton::where('sage_femme_id', $sageFemmeId)->get();
-            if ($consultations->isEmpty()) {
-                return response()->json(['message' => 'Aucune consultation trouvé'], 404);
-            }
-        } elseif ($user->hasRole('badien-gox')) {
-            $badieneId = $user->badienGox->id; // Récupère l'id de la badiene associée à l'utilisateur
-            $patiente = Patiente::where('badien_gox_id', $badieneId)->get();
-            $grossesse = Grossesse::where('patiente_id', $patiente->id)->get();
-            $rendezVous = RendezVous::where('badien_gox_id', $grossesse->id)->get();
-            $consultations = Consultaton::where('badien_gox_id', $rendezVous->id)->get();
-            if ($consultations->isEmpty()) {
-                return response()->json(['message' => 'Aucune consultation trouvé'], 404);
-            }
-        } else {
-            // Handle case where user doesn't have either role
-            $consultations = collect(); // Return an empty collection
-        }
+        $consultations = app(PatientAccessService::class)
+            ->accessibleConsultations(Auth::user())
+            ->with('rendezVous.grossesse.patiente')
+            ->get();
 
         return response()->json($consultations, Response::HTTP_OK);
     }
 
-    /**
-     * Show the form for creating a new resource.
-     */
     public function create()
     {
-        //
+        // API resource compatibility; no data is returned by this endpoint.
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
     public function store(StoreConsultatonRequest $request)
     {
-        $user = Auth::user(); // Récupère l'utilisateur authentifié
-        // Vérifie si l'utilisateur est associé à une sage-femme
-        if (!$user->sageFemme) {
-            return response()->json([
-                'message' => 'L\'utilisateur n\'est pas associé à une sage-femme',
-            ], Response::HTTP_UNPROCESSABLE_ENTITY);
-        }
+        $validated = $request->validated();
+        $rendezVous = app(PatientAccessService::class)
+            ->accessibleRendezVous(Auth::user())
+            ->findOrFail($validated['rendez_vous_id']);
+        $this->authorize('create', [Consultaton::class, $rendezVous]);
 
-        $request->merge(['sage_femme_id' => $user->sageFemme->id]);
-        $consultation = Consultaton::create($request->all());
+        $consultation = Consultaton::query()->create([
+            ...$validated,
+            'sage_femme_id' => Auth::user()->sageFemme->getKey(),
+        ]);
+
         return response()->json([
-            'message' => 'Consultation créée avec succès',
-            'data' => $consultation
+            'message' => 'Consultation créée avec succès.',
+            'data' => $consultation,
         ], Response::HTTP_CREATED);
     }
 
-    /**
-     * Display the specified resource.
-     */
     public function show($id)
     {
-        $consultation = Consultaton::find($id)->load('visite');
-
-        if (!$consultation) {
-            return response()->json([
-                'message' => 'Consultation non trouvée'
-            ], Response::HTTP_NOT_FOUND);
-        }
+        $consultation = app(PatientAccessService::class)
+            ->accessibleConsultations(Auth::user())
+            ->with('rendezVous.grossesse.patiente')
+            ->findOrFail($id);
+        $this->authorize('view', $consultation);
 
         return response()->json($consultation, Response::HTTP_OK);
     }
 
-    /**
-     * Récupère la liste des consultations pour une patiente donnée.
-     */
     public function getConsultationsByPatient($patientId)
     {
-        $patiente = Patiente::find($patientId);
-        $consultations = $patiente->consultations->load('visite');
-        return response()->json(['consultations' => $consultations, Response::HTTP_OK]);
+        $this->authorize('viewAny', Consultaton::class);
+
+        $consultations = app(PatientAccessService::class)
+            ->accessibleConsultations(Auth::user())
+            ->whereHas('rendezVous.grossesse', fn ($query) => $query->where(
+                'patiente_id',
+                $patientId,
+            ))
+            ->with('rendezVous.grossesse.patiente')
+            ->get();
+
+        return response()->json(['consultations' => $consultations], Response::HTTP_OK);
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     */
     public function edit(Consultaton $consultaton)
     {
-        //
+        // API resource compatibility; no data is returned by this endpoint.
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(UpdateConsultatonRequest $request, Consultaton $consultation)
+    public function update(UpdateConsultatonRequest $request, $id)
     {
-        if (!$consultation) {
-            return response()->json([
-                'message' => 'Consultation non trouvée'
-            ], Response::HTTP_NOT_FOUND);
-        }
+        $consultation = app(PatientAccessService::class)
+            ->accessibleConsultations(Auth::user())
+            ->findOrFail($id);
+        $this->authorize('update', $consultation);
 
         $consultation->update($request->validated());
 
         return response()->json([
-            'message' => 'Consultation mise à jour avec succès',
-            'data' => $consultation
+            'message' => 'Consultation mise à jour avec succès.',
+            'data' => $consultation->fresh(),
         ], Response::HTTP_OK);
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy(Consultaton $id)
+    public function destroy($id)
     {
-        $consultation = Consultaton::find($id);
-
-        if (!$consultation) {
-            return response()->json([
-                'message' => 'Consultation non trouvée'
-            ], Response::HTTP_NOT_FOUND);
-        }
-
-        $consultation->delete();
+        $consultation = app(PatientAccessService::class)
+            ->accessibleConsultations(Auth::user())
+            ->findOrFail($id);
+        $this->authorize('delete', $consultation);
 
         return response()->json([
-            'message' => 'Consultation supprimée avec succès'
-        ], Response::HTTP_OK);
+            'message' => 'La suppression d’une consultation n’est pas autorisée.',
+        ], Response::HTTP_FORBIDDEN);
     }
 }

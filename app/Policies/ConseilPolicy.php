@@ -3,64 +3,38 @@
 namespace App\Policies;
 
 use App\Models\Conseil;
+use App\Models\Grossesse;
 use App\Models\User;
-use Illuminate\Auth\Access\Response;
+use App\Services\PatientAccessService;
 
 class ConseilPolicy
 {
-    /**
-     * Determine whether the user can view any models.
-     */
     public function viewAny(User $user): bool
     {
-        //
+        return $user->hasAnyRole(['admin', 'sage-femme']);
     }
 
-    /**
-     * Determine whether the user can view the model.
-     */
     public function view(User $user, Conseil $conseil): bool
     {
-        //
+        return app(PatientAccessService::class)
+            ->accessibleConseils($user)
+            ->whereKey($conseil->getKey())
+            ->exists();
     }
 
-    /**
-     * Determine whether the user can create models.
-     */
-    public function create(User $user): bool
+    public function create(User $user, ?Grossesse $grossesse = null): bool
     {
-        //
+        return app(PatientAccessService::class)->canCreateConseil($user, $grossesse);
     }
 
-    /**
-     * Determine whether the user can update the model.
-     */
     public function update(User $user, Conseil $conseil): bool
     {
-        //
+        return app(PatientAccessService::class)->canManageConseil($user, $conseil);
     }
 
-    /**
-     * Determine whether the user can delete the model.
-     */
+    /** No approved correction or deletion workflow exists for health advice. */
     public function delete(User $user, Conseil $conseil): bool
     {
-        //
-    }
-
-    /**
-     * Determine whether the user can restore the model.
-     */
-    public function restore(User $user, Conseil $conseil): bool
-    {
-        //
-    }
-
-    /**
-     * Determine whether the user can permanently delete the model.
-     */
-    public function forceDelete(User $user, Conseil $conseil): bool
-    {
-        //
+        return false;
     }
 }

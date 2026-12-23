@@ -107,10 +107,16 @@ class GrossesseController extends Controller
      */
     public function show($id)
     {
-        $grossesse = app(PatientAccessService::class)
-            ->accessiblePregnancies(Auth::user())
-            ->with('accouchement', 'rendezVous.consultation', 'conseils')
-            ->findOrFail($id);
+        $user = Auth::user();
+        $query = app(PatientAccessService::class)
+            ->accessiblePregnancies($user)
+            ->with('accouchement', 'rendezVous');
+
+        if ($user->hasAnyRole(['admin', 'sage-femme'])) {
+            $query->with('rendezVous.consultation', 'conseils');
+        }
+
+        $grossesse = $query->findOrFail($id);
         $this->authorize('view', $grossesse);
 
         return response()->json($grossesse);

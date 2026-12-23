@@ -2,65 +2,36 @@
 
 namespace App\Policies;
 
+use App\Models\Enfant;
 use App\Models\User;
 use App\Models\Vaccination;
-use Illuminate\Auth\Access\Response;
+use App\Services\PatientAccessService;
 
 class VaccinationPolicy
 {
-    /**
-     * Determine whether the user can view any models.
-     */
     public function viewAny(User $user): bool
     {
-        //
+        return $user->hasAnyRole(['admin', 'sage-femme']);
     }
 
-    /**
-     * Determine whether the user can view the model.
-     */
     public function view(User $user, Vaccination $vaccination): bool
     {
-        //
+        return app(PatientAccessService::class)->canViewVaccination($user, $vaccination);
     }
 
-    /**
-     * Determine whether the user can create models.
-     */
-    public function create(User $user): bool
+    public function create(User $user, ?Enfant $enfant = null): bool
     {
-        //
+        return app(PatientAccessService::class)->canCreateVaccination($user, $enfant);
     }
 
-    /**
-     * Determine whether the user can update the model.
-     */
     public function update(User $user, Vaccination $vaccination): bool
     {
-        //
+        return app(PatientAccessService::class)->canManageVaccination($user, $vaccination);
     }
 
-    /**
-     * Determine whether the user can delete the model.
-     */
+    /** Retain the record history; there is no approved deletion workflow. */
     public function delete(User $user, Vaccination $vaccination): bool
     {
-        //
-    }
-
-    /**
-     * Determine whether the user can restore the model.
-     */
-    public function restore(User $user, Vaccination $vaccination): bool
-    {
-        //
-    }
-
-    /**
-     * Determine whether the user can permanently delete the model.
-     */
-    public function forceDelete(User $user, Vaccination $vaccination): bool
-    {
-        //
+        return false;
     }
 }

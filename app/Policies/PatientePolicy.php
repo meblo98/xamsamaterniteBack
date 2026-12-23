@@ -30,7 +30,7 @@ class PatientePolicy
 
     public function delete(User $user, Patiente $patiente): bool
     {
-        return app(PatientAccessService::class)->canManagePatient($user, $patiente);
+        return false;
     }
 
     public function archive(User $user, Patiente $patiente): bool

@@ -11,7 +11,7 @@ class UpdateVaccinationRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return false;
+        return true;
     }
 
     /**
@@ -22,7 +22,11 @@ class UpdateVaccinationRequest extends FormRequest
     public function rules(): array
     {
         return [
-            //
+            'nom' => ['sometimes', 'required', 'string', 'max:255'],
+            'observation' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'dose' => ['sometimes', 'required', 'string', 'max:255'],
+            'date' => ['sometimes', 'required', 'date'],
+            'date_vaccination' => ['sometimes', 'nullable', 'date'],
         ];
     }
 }

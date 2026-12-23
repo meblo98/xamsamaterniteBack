@@ -24,9 +24,9 @@ class StoreStructureSanteRequest extends FormRequest
     public function rules()
     {
         return [
-            // 'name' => 'required|string|max:255',
-            // 'lieu' => 'required|string|max:255',
-            // 'district_sanitaire_id' => 'required|integer|exists:district_sanitaires,id',
+            'nom' => ['required', 'string', 'max:255'],
+            'lieu' => ['required', 'string', 'max:255'],
+            'district_sanitaire_id' => ['required', 'integer', 'exists:district_sanitaires,id'],
         ];
     }
 

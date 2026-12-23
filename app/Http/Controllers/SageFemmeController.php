@@ -2,189 +2,157 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\User;
-use Twilio\Rest\Client;
+use App\Http\Requests\ArchiveSageFemmeRequest;
+use App\Http\Requests\StoreSageFemmeRequest;
 use App\Models\SageFemme;
-use Illuminate\Support\Str;
+use App\Models\User;
 use Illuminate\Http\Request;
-use App\Mail\SageFemmeRegistered;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Validator;
-use App\Http\Requests\StoreSageFemmeRequest;
-use App\Http\Requests\UpdateSageFemmeRequest;
-use App\Http\Requests\ArchiveSageFemmeRequest;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use App\Mail\SageFemmeRegistered;
+use Symfony\Component\HttpFoundation\Response;
 
 class SageFemmeController extends Controller
 {
+    public function index()
+    {
+        $this->authorize('viewAny', SageFemme::class);
 
-
-public function store(Request $request)
-{
-    // Valider les données
-    $validator = Validator::make($request->all(), [
-        'prenom' => 'required|string|max:255',
-        'nom' => 'required|string|max:255',
-        'email' => 'required|email|unique:users,email', // Vérifie l'unicité de l'email
-        'telephone' => 'required|unique:users,telephone', // Vérifie l'unicité du téléphone
-        'adresse' => 'required|string|max:255',
-        'structure_sante_id' => 'required|exists:structure_santes,id', // Assurez-vous que cette table et cet ID existent
-        'matricule' => 'required|string|max:255|unique:sage_femmes,matricule', // Unicité du matricule
-    ]);
-
-    // Si la validation échoue, renvoyer une réponse avec un message d'erreur
-    if ($validator->fails()) {
         return response()->json([
-            'errors' => $validator->errors()
-        ], 422);
+            'sages_femmes' => SageFemme::query()
+                ->where('archived', false)
+                ->with('structureSante', 'user')
+                ->get(),
+        ], Response::HTTP_OK);
     }
 
-    // Générer un mot de passe aléatoire
-    $password = Str::random(12);
+    public function create()
+    {
+        $this->authorize('viewAny', SageFemme::class);
+    }
 
-    // Création de l'utilisateur
-    $user = User::create([
-        'prenom' => $request->prenom,
-        'nom' => $request->nom,
-        'email' => $request->email,
-        'telephone' => $request->telephone,
-        'adresse' => $request->adresse,
-        'photo' => $request->photo,
-        'password' => Hash::make($password),
-    ]);
+    public function store(StoreSageFemmeRequest $request)
+    {
+        $this->authorize('create', SageFemme::class);
+        $validated = $request->validated();
+        $password = Str::random(32);
 
-    // Assigner le rôle sage-femme via Spatie
-    $user->assignRole('sage-femme');
+        [$sageFemme, $user] = DB::transaction(function () use ($validated, $password) {
+            $user = User::query()->create([
+                'prenom' => $validated['prenom'],
+                'nom' => $validated['nom'],
+                'email' => $validated['email'],
+                'telephone' => $validated['telephone'],
+                'adresse' => $validated['adresse'],
+                'password' => Hash::make($password),
+            ]);
+            $user->assignRole('sage-femme');
 
-    // Création de la sage-femme
-    $sageFemme = SageFemme::create([
-        'user_id' => $user->id,
-        'structure_sante_id' => $request->structure_sante_id,
-        'matricule' => $request->matricule,
-        'archived' => false, // Définir par défaut
-    ]);
+            $sageFemme = SageFemme::query()->create([
+                'user_id' => $user->getKey(),
+                'structure_sante_id' => $validated['structure_sante_id'],
+                'matricule' => $validated['matricule'],
+                'archived' => false,
+            ]);
 
-    // Envoyer le SMS avec le mot de passe
-    // $this->sendSms($user->telephone, $password);
+            return [$sageFemme, $user];
+        });
 
-    // Envoi d'un e-mail de confirmation
-    Mail::to($user->email)->send(new SageFemmeRegistered($user, $password));
+        Mail::to($user->email)->send(new SageFemmeRegistered($user, $password));
 
-    return response()->json([
-        'message' => 'Sage-femme ajoutée avec succès',
-        'sage_femme' => $user,$sageFemme,
-    ], 201);
-}
-
-
-    // Fonction pour envoyer un SMS via Twilio
-    // private function sendSms($telephone, $password)
-    // {
-    //     $sid = env('TWILIO_SID');
-    //     $token = env('TWILIO_TOKEN');
-    //     $twilio = new Client($sid, $token);
-
-    //     $message = "Votre compte a été créé. Mot de passe : $password";
-
-    //     $twilio->messages->create(
-    //         '+221' . $telephone, // Ajouter le code pays du Sénégal
-    //         [
-    //             'from' => env('TWILIO_PHONE_NUMBER'),
-    //             'body' => $message,
-    //         ]
-    //     );
-    // }
-
+        return response()->json([
+            'message' => 'Sage-femme ajoutée avec succès.',
+            'sage_femme' => $sageFemme->load('user', 'structureSante'),
+        ], Response::HTTP_CREATED);
+    }
 
     public function show($id)
     {
-        try {
-            // Récupérer la sage-femme par ID
-            $sageFemme = SageFemme::with('user')->findOrFail($id);
-
-            // Retourner les détails en réponse JSON
-            return response()->json([
-                'sage_femme' => $sageFemme,
-            ], 200);
-        } catch (\Exception $e) {
-            // Log des erreurs et retour d'une réponse d'erreur
-            Log::error('Erreur lors de la récupération de la sage-femme: ' . $e->getMessage());
-            return response()->json([
-                'error' => 'Sage-femme non trouvée.',
-            ], 404);
+        $query = SageFemme::query();
+        if (!Auth::user()->hasRole('admin')) {
+            $ownId = Auth::user()->sageFemme?->getKey();
+            abort_unless($ownId, Response::HTTP_FORBIDDEN);
+            $query->whereKey($ownId);
         }
+
+        $sageFemme = $query->with('user', 'structureSante')->findOrFail($id);
+        $this->authorize('view', $sageFemme);
+
+        return response()->json(['sage_femme' => $sageFemme], Response::HTTP_OK);
     }
 
+    public function edit($id)
+    {
+        $this->authorize('viewAny', SageFemme::class);
+        $sageFemme = SageFemme::query()->findOrFail($id);
+        $this->authorize('view', $sageFemme);
+    }
 
     public function update(Request $request, $id)
     {
-        // Trouver la sage-femme à mettre à jour
-        $sageFemme = SageFemme::findOrFail($id);
-    
-        // Extraire l'ID de l'utilisateur lié à la sage-femme
-        $userId = $sageFemme->user_id;
-    
-        // Valider les données de la requête
-        $validatedData = $request->validate([
-            'prenom' => 'sometimes|string|max:255',
-            'nom' => 'sometimes|string|max:255',
-            'email' => 'sometimes|email|unique:users,email,' . $userId,
-            'telephone' => 'sometimes|string|unique:users,telephone,' . $userId,
-            'adresse' => 'nullable|string',
-            'photo' => 'nullable|string',
-            'matricule' => 'sometimes|string',
-            'password' => 'sometimes|string',
-            'structure_sante_id' => 'sometimes|exists:structure_santes,id',
+        $this->authorize('viewAny', SageFemme::class);
+        $sageFemme = SageFemme::query()->findOrFail($id);
+        $this->authorize('update', $sageFemme);
+
+        $validated = $request->validate([
+            'prenom' => ['sometimes', 'required', 'string', 'max:255'],
+            'nom' => ['sometimes', 'required', 'string', 'max:255'],
+            'email' => [
+                'sometimes',
+                'required',
+                'email',
+                Rule::unique('users', 'email')->ignore($sageFemme->user_id),
+            ],
+            'telephone' => [
+                'sometimes',
+                'required',
+                'string',
+                'max:20',
+                Rule::unique('users', 'telephone')->ignore($sageFemme->user_id),
+            ],
+            'adresse' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'matricule' => [
+                'sometimes',
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('sage_femmes', 'matricule')->ignore($sageFemme->getKey()),
+            ],
+            'structure_sante_id' => ['sometimes', 'required', 'integer', 'exists:structure_santes,id'],
         ]);
-    
-        // Mise à jour des détails de l'utilisateur
-        $sageFemme->user->update($request->only(['prenom', 'nom', 'email', 'telephone', 'adresse', 'photo','password']));
-    
-        // Mise à jour des détails de la sage-femme
-        $sageFemme->update($request->only(['matricule', 'structure_sante_id']));
-    
+
+        $sageFemme->user->update(collect($validated)->only([
+            'prenom', 'nom', 'email', 'telephone', 'adresse',
+        ])->all());
+        $sageFemme->update(collect($validated)->only([
+            'matricule', 'structure_sante_id',
+        ])->all());
+
         return response()->json([
-            'message' => 'Sage-femme mise à jour avec succès',
-            'sage_femme' => $sageFemme
-        ], 200);
+            'message' => 'Sage-femme mise à jour avec succès.',
+            'sage_femme' => $sageFemme->fresh()->load('user', 'structureSante'),
+        ], Response::HTTP_OK);
     }
-    
 
     public function destroy($id)
     {
-        // Trouver la sage-femme
-        $sageFemme = SageFemme::findOrFail($id);
-
-        // Supprimer la sage-femme
-        $sageFemme->delete();
-
-        // Supprimer l'utilisateur associé
-        $sageFemme->user->delete();
-
-        return response()->json(['message' => 'Sage-femme supprimée avec succès'], 200);
+        $this->authorize('viewAny', SageFemme::class);
+        $sageFemme = SageFemme::query()->findOrFail($id);
+        $this->authorize('delete', $sageFemme);
     }
 
     public function archive(ArchiveSageFemmeRequest $request, $id)
     {
+        $this->authorize('viewAny', SageFemme::class);
+        $sageFemme = SageFemme::query()->findOrFail($id);
+        $this->authorize('archive', $sageFemme);
 
-        // Trouver la sage-femme
-        $sageFemme = SageFemme::findOrFail($id);
+        $sageFemme->update(['archived' => $request->validated('archived')]);
 
-        // Archiver la sage-femme
-        $sageFemme->archived = $request->archived;
-        $sageFemme->save();
-
-        return response()->json(['message' => 'Sage-femme archivée avec succès'], 200);
-    }
-
-    public function index()
-    {
-        // Récupérer toutes les sages-femmes non archivées
-        $sagesFemmes = SageFemme::where('archived', false)->with('structureSante','user')->get();
-
-        return response()->json([
-            'sages_femmes' => $sagesFemmes
-        ], 200);
+        return response()->json(['message' => 'Sage-femme archivée avec succès.'], Response::HTTP_OK);
     }
 }

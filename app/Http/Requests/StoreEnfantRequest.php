@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests;
 
-use App\Models\Accouchement;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreEnfantRequest extends FormRequest
@@ -24,12 +23,11 @@ class StoreEnfantRequest extends FormRequest
     {
 
         return [
-            'nom' => 'sometimes|string',
-            'prenom' => 'sometimes|string',
-            'lieu_naissance' => 'required|string',
-            // 'date_naissance' => 'required|date',
-            'sexe' => 'required|string',
-            'accouchement_id' => 'required|exists:accouchements,id'
+            'nom' => ['required', 'string', 'max:255'],
+            'prenom' => ['required', 'string', 'max:255'],
+            'lieu_naissance' => ['required', 'string', 'max:255'],
+            'sexe' => ['required', 'in:M,F'],
+            'accouchement_id' => ['required', 'integer', 'exists:accouchements,id'],
         ];
     }
 
