@@ -9,10 +9,11 @@ sanitaires comme fiables.
 1. **Autorisation des dossiers.** Définir une matrice rôles/actions/ressources,
    puis appliquer policies ou gates Laravel et filtrage par patiente affectée.
    Ajouter des tests d’accès horizontal et vertical pour chaque rôle.
-   Les lots A à D sont maintenant couverts par portée, policy et tests. Les
-   visites échouent fermé faute de schéma; l’autorisation reste un P0 ouvert
-   pour les règles métier non décidées, les anciens fichiers publics et les
-   revues sanitaires encore nécessaires.
+   Les lots A à D sont couverts par portée, policy et tests. Invitations,
+   réinitialisation et révocation JWT sont ajoutées. Les visites échouent
+   fermé faute de schéma; l’autorisation reste un P0 ouvert pour les décisions
+   métier, les photos de profil publiques historiques et les validations
+   sanitaires. Les nouvelles photos utilisent une route authentifiée.
 2. **Sources médicales approuvées.** Reclasser les textes de test, définir les
    sources autorisées et faire valider chaque document par un professionnel
    compétent avant ingestion. Les réponses sans preuve suffisante doivent
@@ -25,6 +26,10 @@ sanitaires comme fiables.
    vérifier les adresses internes Compose, régénérer `xamsamaterniteFront/dist`
    avec `VITE_API_URL` défini et empêcher tout secret dans les images et
    journaux.
+5. **Fichiers publics.** Inventorier les fichiers et références dans une
+   base autorisée, migrer seulement après approbation et vérifier les liens
+   web directs. Les nouvelles photos de profil sont privées; les anciennes
+   attendent l’inventaire DB et une migration contrôlée.
 
 ## P1 — phases fonctionnelles
 

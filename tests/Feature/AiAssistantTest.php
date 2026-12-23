@@ -27,14 +27,10 @@ class AiAssistantTest extends TestCase
             'conversation_id' => 'conversation-test',
             'consent' => true,
             'history' => [
-                [
-                    'role' => 'user',
-                    'content' => 'Bonjour',
-                ],
-                [
-                    'role' => 'assistant',
-                    'content' => 'Bonjour, comment puis-je vous aider ?',
-                ],
+                ...array_map(fn (int $index) => [
+                    'role' => $index % 2 === 0 ? 'user' : 'assistant',
+                    'content' => 'Échange synthétique '.$index,
+                ], range(0, 8)),
             ],
         ]);
 
@@ -44,7 +40,9 @@ class AiAssistantTest extends TestCase
         Http::assertSent(function ($request) {
             return $request->url() === config('ai.url') . '/chat'
                 && $request->hasHeader('X-AI-TOKEN', config('ai.token'))
-                && $request['history'][0]['role'] === 'user';
+                && !isset($request['conversation_id'])
+                && count($request['history']) === 8
+                && $request['history'][0]['content'] === 'Échange synthétique 1';
         });
     }
 

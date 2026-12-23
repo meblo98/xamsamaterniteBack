@@ -125,8 +125,9 @@ base ni évalué la qualité médicale des réponses.
   patient tant que la publication n’est pas modélisée et validée. Les nouvelles
   images sont privées; les anciennes images sous `public/storage` restent à
   inventorier et déplacer avant un déploiement réel.
-- Le modèle Visite n’a aucune migration/table; ses routes renvoient 403 pour
-  tous. Une décision sur le schéma et la portée est requise.
+- Le modèle Visite n’a aucune migration/table; ses routes renvoient 404 avec
+  `FEATURE_COMMUNITY_VISITS=false` et restent refusées par policy (403) si le
+  drapeau est activé. Une décision sur le schéma et la portée est requise.
 - Les routes de comptes/structures ont été restreintes; les suppressions
   sensibles sont refusées et les API ne renvoient plus les mots de passe
   générés pour les comptes patients/badiène.
@@ -140,3 +141,110 @@ base ni évalué la qualité médicale des réponses.
   passé, 277 assertions et aucun échec; `php artisan route:list` affiche 114
   routes au total (108 applicatives, 6 vendor); `php -l` et `git diff --check`
   réussissent.
+
+## Finalisation technique préparatoire — 23 décembre 2026
+
+Les changements de cette intervention sont dans la branche locale
+`security/p0-finalization` des trois dépôts. Aucun fichier média réel n’a été
+déplacé et aucune base réelle n’a été lue.
+
+### Contrôles ajoutés
+
+- Les nouvelles sages-femmes sont inactives jusqu’à acceptation d’une
+  invitation. Les jetons d’invitation sont aléatoires, hachés en base, limités
+  dans le temps, à usage unique et révocables par un admin. Les événements
+  applicatifs consignent les identifiants concernés, pas les secrets.
+- Le reset utilise le password broker Laravel et une réponse de demande
+  non-énumérable. Une version de sécurité portée par le JWT invalide les
+  anciens jetons après réinitialisation ou changement du mot de passe.
+- Le frontend expose les parcours activation/reset. Les erreurs Axios ne sont
+  plus envoyées à la console, car leur configuration peut porter les en-têtes
+  d’authentification ou le contenu de requêtes.
+- CORS accepte uniquement les origines de `CORS_ALLOWED_ORIGINS`, sans
+  authentification par cookie. L’API Laravel et Ollama ont des délais bornés;
+  le relais Laravel n’envoie que le message, la langue, le consentement et au
+  plus huit échanges, sans `conversation_id`.
+- Les routes Visite sont protégées par `FEATURE_COMMUNITY_VISITS=false` par
+  défaut et restent refusées par policy même avec le drapeau activé. Le schéma
+  et les règles sont une proposition, sans migration de table.
+- L’inventaire public est en lecture seule. Avec `--with-database`, il associe
+  les références de profils/conseils/campagnes et signale fichiers orphelins
+  et références manquantes. La commande de migration conseil/campagne est en
+  dry-run par défaut; `--apply` archive sans supprimer, vérifie les empreintes
+  SHA-256 et met à jour les références en transaction. La restauration traite
+  les batches terminés ou interrompus et conserve les copies privées.
+
+### Résultats de vérification actualisés
+
+| Vérification | Résultat réel |
+| --- | --- |
+| Suite Laravel SQLite mémoire | 38 tests, 350 assertions, aucun échec; 37 tests signalent des dépréciations. |
+| `php -l` sur `app`, `tests` et `database/migrations` | Aucune erreur de syntaxe. |
+| `php artisan route:list` | 119 routes listées, dont les routes de compte ajoutées et Visite derrière middleware de fonctionnalité. |
+| Build frontend vers `/tmp/samasante-front-p0-build` | Succès; chunk JavaScript principal de 771,36 kB, au-dessus du seuil Vite de 500 kB. |
+| Pytest du dépôt IA | 2 tests passés; compilation Python 3.12 réussie. |
+| Inventaire public sans option DB | 7 fichiers listés, empreintes calculées, aucune mutation; références DB non consultées. |
+| Audits de dépendances | Bloqués : DNS indisponible pour Packagist/npm; `pip-audit` absent. Aucune conclusion d’absence de vulnérabilité ne peut être tirée. |
+| `git diff --check` dans les trois dépôts | Succès. |
+
+PHP CLI observé : 8.5.4; Composer verrouille Laravel 11.23.5 et PHPUnit
+11.3.5. Les dépréciations remontées par PHPUnit concernent notamment
+`PDO::MYSQL_ATTR_SSL_CA` et `voku/portable-ascii`; le code `vendor` n’a pas été
+modifié et aucune mise à niveau générale n’a été entreprise.
+
+### État de fermeture
+
+À la date de cette revue, le P0 technique était avancé mais pas prêt à être
+déclaré fermé pour un pilote : l’audit de vulnérabilités dépendances n’avait
+pas abouti, la migration des fichiers n’avait pas été appliquée, les photos de
+profil n’avaient pas de livraison privée, et la configuration cible des
+secrets/CORS/mail n’avait pas été vérifiée.
+La validation des sources, des règles de triage/vaccination, des coordonnées
+et des décisions d’accès reste en attente; le P0 global demeure ouvert. La
+phase documentaire peut commencer après identification et revue humaine des
+sources, des versions et des personnes habilitées, avec exclusion stricte des
+documents `pending` de tout usage IA.
+
+## Stabilisation minimale et travail collaboratif — 23 décembre 2026
+
+- Les nouvelles photos de profil utilisent un disque privé et une route
+  authentifiée `GET /api/users/{user}/photo`. Le propriétaire et l’admin y ont
+  accès; les autres rôles passent par la policy du profil lié. Le contrôleur
+  borne le fichier à 2 Mio, confirme JPEG/PNG depuis le contenu, vérifie le
+  chemin canonique et applique `no-store`, `private` et `nosniff`. Le frontend
+  fournit le JWT à Axios et gère les URL blob temporaires.
+- L’inventaire et la migration non destructive reconnaissent désormais les
+  références de profil. Les tests couvrent l’upload privé, l’accès propriétaire,
+  les refus anonyme/hors périmètre, la traversal, le MIME et la taille, ainsi
+  que la migration/restauration synthétique.
+- Aucun média réel n’a été déplacé et aucune base réelle n’a été consultée.
+  Les références historiques de profils, conseils et campagnes peuvent donc
+  encore viser `public/storage`; leur exposition directe ne sera retirée
+  qu’après examen des références et application contrôlée de la migration.
+- Les configurations frontend/IA ignorent maintenant les secrets `.env*` et
+  les contextes Docker les excluent; les exemples seuls restent inclus. Le
+  Dockerfile frontend installe depuis le lockfile avec `npm ci`.
+- Les ports Compose Laravel, MariaDB, Vue et Ollama sont limités à
+  `127.0.0.1`; Vite local écoute aussi sur loopback. Le port IA `8001` reste
+  publié pour le Compose backend actuel et doit être isolé avant staging.
+- Le contrôle de motifs courants de secrets n’a retourné aucun fichier suivi
+  dans les trois dépôts. Il ne remplace pas une revue du gestionnaire de
+  secrets; aucun `.env` réel n’a été ouvert.
+
+| Contrôle final | Résultat |
+| --- | --- |
+| Suite Laravel sur SQLite mémoire | 42 tests, 386 assertions, aucun échec; 41 tests dépréciés. |
+| Lint PHP applicatif, tests et migrations | Succès. |
+| Routes Laravel | 120 routes. |
+| Build Vue/Vite hors dépôt | Succès; chunk principal 771,43 kB, avertissement Vite >500 kB. |
+| Tests Python | Bloqués à l’import : `httpx` absent de l’environnement Python 3.12 courant. |
+| Compilation Python | Succès pour `app/main.py`, `app/rag.py` et `tests/test_main.py` avec Python 3.12. |
+| Compose backend/frontend/IA | Configurations valides avec valeurs synthétiques; avertissement `version` obsolète côté frontend. |
+| `composer audit` et `npm audit` | Bloqués par DNS (`repo.packagist.org` / `registry.npmjs.org`). |
+| `pip-audit` | Module absent; non installé faute d’accès réseau. |
+| Scan ciblé de motifs de secrets suivis | Aucun fichier correspondant dans les trois dépôts; valeurs secrètes non affichées. |
+
+Le travail reste local et non commité sur `security/p0-finalization`. Les
+conditions de pilote restent inchangées : audit dépendances, configuration
+secrets cible, exercice approuvé de migration/restauration, décisions métier et
+validation sanitaire documentée.

@@ -17,10 +17,16 @@ use App\Http\Controllers\VaccinationController;
 use App\Http\Controllers\AccouchementController;
 use App\Http\Controllers\StructureSanteController;
 use App\Http\Controllers\AiAssistantController;
+use App\Http\Controllers\AccountLifecycleController;
+use App\Http\Controllers\ProfilePhotoController;
+use App\Http\Middleware\EnsureJwtVersionCurrent;
 
 Route::post('login', [AuthController::class, 'login'])->middleware('throttle:5,1');
+Route::post('invitations/accept', [AccountLifecycleController::class, 'acceptInvitation'])->middleware('throttle:5,1');
+Route::post('password/forgot', [AccountLifecycleController::class, 'requestPasswordReset'])->middleware('throttle:5,1');
+Route::post('password/reset', [AccountLifecycleController::class, 'resetPassword'])->middleware('throttle:5,1');
 
-Route::middleware('auth:api')->group(function () {
+Route::middleware(['auth:api', EnsureJwtVersionCurrent::class])->group(function () {
     Route::get('/user', function (Request $request) {
         return $request->user();
     });
@@ -28,12 +34,15 @@ Route::middleware('auth:api')->group(function () {
     Route::post('logout', [AuthController::class, 'logout']);
     Route::post('profil', [AuthController::class, 'update']);
     Route::get('user-profile', [AuthController::class, 'getUserProfile']);
+    Route::get('users/{user}/photo', [ProfilePhotoController::class, 'show'])->name('users.photo');
 
     Route::post('ai/chat', [AiAssistantController::class, 'chat'])
         ->middleware('throttle:30,1');
 
     Route::resource('sages-femmes', SageFemmeController::class);
     Route::put('/sage-femmes/{id}/archive', [SageFemmeController::class, 'archive']);
+    Route::post('/sage-femmes/{id}/invitation', [SageFemmeController::class, 'inviteAgain']);
+    Route::delete('/account-invitations/{invitation}', [AccountLifecycleController::class, 'revokeInvitation']);
 
     Route::resource('patientes', PatienteController::class);
     Route::get('patientes-badiene/{badieneGoxId}', [PatienteController::class, 'getPatientesByBadieneGox']);
@@ -55,7 +64,7 @@ Route::middleware('auth:api')->group(function () {
     Route::get('conseils/{id}/patiente', [ConseilController::class, 'getConseilsForPatiente']);
     Route::get('conseils/{id}/image', [ConseilController::class, 'image'])->name('conseils.image');
 
-    Route::resource('visites', VisiteController::class);
+    Route::resource('visites', VisiteController::class)->middleware('feature:community_visits');
 
     Route::resource('vaccinations', VaccinationController::class);
     Route::get('/vaccinations/enfant/{enfant_id}', [VaccinationController::class, 'vaccinationsByEnfant']);

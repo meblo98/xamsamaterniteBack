@@ -8,11 +8,13 @@ use App\Models\Patiente;
 use App\Models\SageFemme;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use PHPOpenSourceSaver\JWTAuth\Exceptions\JWTException;
 use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
 
 class AuthController extends Controller
 {
@@ -36,6 +38,11 @@ class AuthController extends Controller
         }
 
         $user = auth()->user();
+        if (!$user->is_active) {
+            auth('api')->logout();
+
+            return response()->json(['error' => 'Ce compte doit être activé avant la connexion.'], Response::HTTP_FORBIDDEN);
+        }
 
         return response()->json([
             'message' => 'Connexion réussie',
@@ -90,6 +97,7 @@ class AuthController extends Controller
             'password' => ['sometimes', 'required', 'string', 'min:8', 'confirmed'],
         ]);
 
+        $passwordChanged = false;
         if (isset($validated['password'])) {
             if (!Hash::check($validated['old_password'], $user->password)) {
                 return response()->json([
@@ -98,24 +106,39 @@ class AuthController extends Controller
             }
 
             $user->password = Hash::make($validated['password']);
+            $user->auth_version = (int) ($user->auth_version ?? 0) + 1;
+            $passwordChanged = true;
         }
 
         $user->fill(collect($validated)->only([
             'prenom', 'nom', 'adresse', 'email', 'telephone',
         ])->all());
 
+        $oldPhoto = $user->photo;
+        $newPhoto = null;
         if (isset($validated['photo'])) {
-            $oldPhoto = $user->photo;
-            $user->photo = Storage::disk('public')->putFile('photos', $validated['photo']);
-            if ($oldPhoto) {
-                Storage::disk('public')->delete($oldPhoto);
+            $newPhoto = Storage::disk('private')->putFile('profile-photos', $validated['photo']);
+            $user->photo = $newPhoto;
+        }
+
+        try {
+            $user->save();
+        } catch (Throwable $exception) {
+            if ($newPhoto !== null) {
+                Storage::disk('private')->delete($newPhoto);
+            }
+            throw $exception;
+        }
+
+        if ($newPhoto !== null && is_string($oldPhoto) && str_starts_with($oldPhoto, 'profile-photos/')) {
+            if (!Storage::disk('private')->delete($oldPhoto)) {
+                Log::warning('profile.photo.old_file_cleanup_failed', ['user_id' => $user->getKey()]);
             }
         }
 
-        $user->save();
-
         return response()->json([
             'message' => 'Profil mis à jour avec succès',
+            'password_changed' => $passwordChanged,
             'user' => [
                 'id' => $user->id,
                 'prenom' => $user->prenom,

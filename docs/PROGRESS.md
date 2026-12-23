@@ -163,3 +163,127 @@ La phase 1 ne doit pas démarrer avant résolution et validation des P0 ouverts.
 - Les règles métier d’accès vaccination de la patiente, de la badiène gox et
   d’écriture par l’admin ne sont pas documentées; l’accès reste refusé.
 - Lots B à D d’autorisation et P0 documentaires/triage encore ouverts.
+
+## 2026-12-23 — finalisation préparatoire du P0 technique
+
+### Réalisé sur `security/p0-finalization` (trois dépôts locaux)
+
+- Ajouté l’activation des comptes sage-femme par invitation administrateur :
+  jeton aléatoire à usage unique, empreinte SHA-256 en base, expiration,
+  révocation et événements d’audit sans jeton ni mot de passe. Le compte reste
+  inactif avant activation.
+- Ajouté demande et exécution de réinitialisation avec le broker Laravel,
+  réponse générique contre l’énumération, limitation de débit, expiration et
+  invalidation des anciens JWT par `auth_version`. Le frontend fournit les
+  écrans activation, demande et réinitialisation; le changement depuis le
+  profil déconnecte la session courante.
+- Configuré CORS par origine explicite, sans cookies cross-origin. Les appels
+  au service IA bornent l’historique à huit échanges et ne transmettent pas
+  `conversation_id`; les deux couches bornent les délais d’attente.
+- Retiré les appels console susceptibles d’exposer des erreurs Axios contenant
+  des en-têtes ou données de requête.
+- Ajouté l’inventaire public en lecture seule, qui signale les fichiers
+  non référencés et les références DB sans fichier lorsque l’option DB est
+  explicitement demandée. Préparé une migration réversible vers stockage privé
+  avec SHA-256, dédoublonnage, manifeste, archive hors webroot, restauration des
+  batches terminés/interrompus et aucune suppression automatique.
+- Gardé Visite désactivé par défaut; les routes répondent 404 avec le drapeau
+  désactivé et les policies refusent toujours l’accès si le drapeau est activé.
+- Ajouté des propositions métier et des gabarits de validation sanitaire.
+  Vaccinations, triage, rendez-vous, sources et évaluations demeurent en statut
+  `pending`; aucun seuil ou calendrier n’a été créé.
+
+### Vérifications exécutées
+
+- Suite Laravel SQLite mémoire : 38 tests, 350 assertions, aucun échec; 37
+  tests signalent les dépréciations PHP/dépendances observées localement.
+- `php -l` sur les fichiers PHP applicatifs, tests et migrations : aucune
+  erreur; `php artisan route:list` : 119 routes; `git diff --check` : succès.
+- Build Vue/Vite en sortie temporaire : succès. Le bundle principal reste
+  supérieur au seuil d’avertissement Vite de 500 kB.
+- Pytest : 2 tests passés; compilation Python 3.12 : succès.
+- Inventaire réel par défaut : 7 fichiers publics; aucune base lue et aucune
+  donnée déplacée. Les tests de migration utilisent seulement des médias et
+  enregistrements synthétiques, y compris un batch interrompu.
+- `composer audit` et `npm audit` n’ont pas pu contacter leurs registres
+  (résolution DNS indisponible); `pip-audit` n’est pas installé. La vérification
+  des vulnérabilités de dépendances reste donc bloquée.
+
+### Blocages à la clôture
+
+- Les images historiques conseil et profil sont toujours sous `public/storage`.
+  Aucune lecture DB ni migration réelle n’a été autorisée; les photos de profil
+  attendent en plus une livraison authentifiée côté frontend.
+- Les patientes et Badiène Gox gardent les restrictions existantes sur les
+  vaccinations et contenus; les permissions d’écriture clinique admin,
+  publications/audiences, conservation et visites attendent les décisions
+  métier correspondantes.
+- Les comptes patients/Badiène Gox utilisent encore le parcours historique
+  d’envoi de mot de passe temporaire. Une invitation dédiée reste à concevoir
+  avant pilote.
+- Le secret JWT et le token interne de déploiement n’ont pas été inspectés ni
+  remplacés. CORS, URLs, mail sortant et stockage doivent être configurés dans
+  l’environnement cible sans exposer de secret.
+- Les protocoles, sources, triage, vaccinations, coordonnées et corpus IA
+  restent sans validation sanitaire traçable. Le P0 global reste ouvert; le
+  RAG n’a pas été implémenté.
+
+## 2026-12-23 — stabilisation minimale et préparation collaborative
+
+### Réalisé
+
+- Les nouvelles photos de profil sont enregistrées sur un disque privé et
+  récupérées par une route JWT avec contrôle propriétaire/admin ou policy du
+  dossier lié. Les chemins non sûrs, contenus dont le MIME réel n’est pas
+  JPEG/PNG et fichiers hors limite sont refusés. Le frontend charge les
+  photos en blob authentifié et libère les URL temporaires.
+- Étendu l’inventaire et la migration réversible aux références de profils.
+  Les tests utilisent des fichiers synthétiques; aucune base réelle n’a été
+  lue et aucun média réel n’a été déplacé.
+- Complété les consignes de clone, installation, démarrage, tests et PR, ainsi
+  que l’architecture, les risques, le backlog et les règles de contribution.
+  Ajouté les exclusions `.env*` et Docker manquantes côté frontend/IA, un
+  `.env.example` frontend sans secret et `npm ci` dans le Dockerfile frontend.
+  Les ports Compose Laravel, MariaDB, Vue et Ollama sont limités à loopback;
+  le serveur Vite local écoute sur loopback. Le port IA reste publié pour le
+  lien Compose backend existant.
+- Vérifié les chemins d’authentification, de reset, d’invitation déjà présents,
+  les limites du relais IA, le consentement FastAPI, ses bornes de taille et
+  de délai, et l’absence de journalisation du corps de conversation. Aucune
+  règle sanitaire ou nouvelle fonctionnalité métier n’a été activée.
+
+### Vérifications exécutées
+
+- Laravel SQLite mémoire : 42 tests, 386 assertions, aucun échec; 41 tests
+  signalent les dépréciations PHP/dépendances existantes.
+- `php -l` sur `app`, `tests` et `database/migrations` : aucune erreur;
+  `php artisan route:list` : 120 routes.
+- Build Vue/Vite dans `/tmp` : succès; le chunk principal est de 771,43 kB,
+  au-dessus de l’avertissement Vite de 500 kB.
+- Compose backend, frontend et IA : configurations valides avec des valeurs
+  synthétiques. Le Compose frontend signale encore que son champ `version` est
+  obsolète.
+- Le test Python a été découvert, mais ne peut pas être importé dans
+  l’environnement présent : `httpx` manque pour Python 3.12. La compilation
+  syntaxique séparée de `app/main.py`, `app/rag.py` et `tests/test_main.py` a
+  réussi.
+- Le contrôle de motifs de secrets dans les fichiers suivis n’a trouvé aucun
+  fichier correspondant; les valeurs des fichiers `.env` n’ont pas été lues.
+- `composer audit` et `npm audit` restent bloqués par la résolution DNS;
+  `pip-audit` n’est pas installé. Aucun avis de dépendance n’a pu être
+  confirmé ou exclu.
+
+### Blocages restant ouverts
+
+- Les anciens fichiers de profil, conseil et campagne sous `public/storage`
+  restent publics jusqu’à inventaire autorisé des références DB, revue des
+  politiques puis migration contrôlée avec sauvegarde et test de restauration.
+- L’environnement courant ne dispose pas de `httpx`; installer les
+  dépendances du dépôt IA dans un environnement Python isolé avant de relancer
+  `python3.12 -m unittest discover -s tests`.
+- Les vulnérabilités des dépendances restent non vérifiées faute d’accès aux
+  registres et d’outil `pip-audit`.
+- Les validations sanitaires, décisions d’accès métier, configuration de
+  secrets et conditions pilote décrites dans les sections précédentes restent
+  ouvertes. Les trois dépôts restent modifiés localement sur
+  `security/p0-finalization`; aucun commit, push ou merge n’a été effectué.

@@ -25,13 +25,15 @@ php artisan key:generate
 php artisan jwt:secret
 ```
 
-Le fichier `.env.example` utilise SQLite. Créez le fichier de base :
+Le fichier `.env.example` utilise SQLite. Créez une base locale vierge :
 
 ```bash
 touch database/database.sqlite
-php artisan migrate --seed
-php artisan storage:link
+php artisan migrate
 ```
+
+N’exécutez pas de migration ou de seeder sur une base contenant des données à
+garder. Le disque privé n’est jamais relié à `public/storage`.
 
 Démarrez le serveur :
 
@@ -54,6 +56,10 @@ Variables principales dans `.env` :
 | `AI_URL` | URL du service IA, défaut `http://127.0.0.1:8001` |
 | `AI_INTERNAL_TOKEN` | Jeton partagé avec le service IA |
 | `AI_TIMEOUT` | Timeout HTTP vers l'IA, défaut 30 secondes |
+| `CORS_ALLOWED_ORIGINS` | Origines autorisées, séparées par des virgules |
+| `FRONTEND_URL` | Origine du frontend utilisée pour les liens de compte |
+| `ACCOUNT_INVITATION_TTL_MINUTES` | Durée d’une invitation sage-femme |
+| `PASSWORD_RESET_EXPIRE` | Expiration des jetons de réinitialisation, en minutes |
 | `TWILIO_*` | Identifiants Twilio facultatifs |
 
 Pour MySQL/MariaDB, configurez `DB_HOST`, `DB_PORT`, `DB_DATABASE`,
@@ -97,10 +103,16 @@ Toutes les routes ci-dessous sont préfixées par `/api`.
 | `/accouchements` | Accouchements |
 | `/structure` | Structures de santé |
 
-Toutes les routes API sauf `POST /login` exigent un JWT valide via `auth:api`.
-Les ressources utilisent les verbes HTTP standards (`GET`, `POST`, `PUT`,
-`PATCH`, `DELETE`). Les autorisations par rôle et par dossier restent à
-compléter avant un usage avec de vraies données.
+Toutes les routes métier sauf connexion, activation et réinitialisation
+exigent un JWT valide via `auth:api`. Les policies contrôlent les rôles et le
+périmètre. Les comptes sage-femme sont inactifs jusqu’à acceptation d’une
+invitation; la réinitialisation et l’activation ont des jetons limités dans le
+temps.
+
+Les photos de profil nouvelles sont conservées sur le disque privé et servies
+par `GET /users/{user}/photo` après contrôle de propriétaire ou de policy. Les
+anciens fichiers publics nécessitent un inventaire DB et une migration
+explicitement autorisée avant retrait des liens directs.
 
 ## Tests
 
@@ -109,6 +121,11 @@ php artisan test
 ```
 
 La configuration PHPUnit se trouve dans `phpunit.xml`.
+
+Pour les commandes couvrant les trois dépôts et les tests, voir
+[`docs/TEAM-ONBOARDING.md`](docs/TEAM-ONBOARDING.md). Le plan d’architecture,
+les blocages et le backlog sont documentés dans `docs/ARCHITECTURE.md`,
+`docs/KNOWN-ISSUES.md` et `docs/BACKLOG.md`.
 
 ## Documentation Swagger
 

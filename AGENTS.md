@@ -15,3 +15,8 @@
 - Tester les permissions et routes avec des données synthétiques anonymes.
 - Toute décision d’accès aux dossiers ou de validation sanitaire doit être
   documentée et testée.
+- Servir les photos de profil par la route protégée; ne pas introduire de
+  nouvelle URL publique ni de lecture arbitraire de chemin.
+- Garder `docs/PROGRESS.md`, `docs/ROADMAP.md`, `docs/BACKLOG.md` et
+  `docs/KNOWN-ISSUES.md` cohérents avec les changements livrés.
+- Suivre `CONTRIBUTING.md` pour les tests, données synthétiques et revues.

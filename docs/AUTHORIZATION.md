@@ -4,6 +4,12 @@ Les routes métier sont derrière `auth:api`; `POST /api/login` est limité par
 `throttle:5,1`. L’authentification JWT ne donne pas un accès global. Les
 policies et portées ci-dessous filtrent les dossiers avant leur chargement.
 
+Les routes publiques d’activation et de réinitialisation acceptent uniquement
+des jetons à durée limitée et sont limitées en débit. Elles ne renvoient pas
+d’information permettant d’énumérer les comptes. Après réinitialisation,
+`auth_version` invalide les anciens JWT. Le processus d’invitation des
+sages-femmes n’active leur compte qu’après confirmation du lien.
+
 | Rôle | Lecture | Création / modification | Suppression |
 | --- | --- | --- | --- |
 | `admin` | Tous les dossiers patiente/grossesse, enfants, vaccinations, accouchements, consultations, rendez-vous, conseils et campagnes internes; toutes les badiène gox, sages-femmes et structures | Patientes/grossesses selon la matrice existante; gérer sages-femmes et structures; pas de mutation enfant, vaccination, accouchement, consultation ou rendez-vous | Refusée pour les dossiers cliniques et les ressources de structure/personnel |
@@ -59,20 +65,32 @@ référente sanitaire.
   accessibles directement. Leur inventaire et déplacement non destructif
   nécessitent une opération de déploiement dédiée avant l’usage réel.
 - Le modèle Visite n’a pas de migration/table ni de portée d’appartenance. Ses
-  endpoints retournent 403 pour tous jusqu’à définition du schéma et des rôles.
+  endpoints retournent 404 quand `FEATURE_COMMUNITY_VISITS=false` et restent
+  refusés par policy même si le drapeau est activé. Aucun endpoint n’est
+  actuellement ouvert.
 
 ## Comptes et structures
 
 - `/api/user` et `/api/user-profile` exposent uniquement le compte authentifié.
   `/api/profil` ne modifie que les champs validés du compte courant; le
   changement de mot de passe exige l’ancien mot de passe et une confirmation.
+- `GET /api/users/{user}/photo` permet au propriétaire et à l’admin de lire
+  l’image. Pour les profils patiente, sage-femme et Badiène Gox, les autres
+  accès passent par la policy `view` du dossier lié. Un chemin absent, hors
+  répertoire ou contenant un MIME non autorisé retourne 404.
 - La création de sages-femmes et la gestion des structures sont réservées à
   l’admin. Une sage-femme ne consulte que sa structure et son profil. Les
   suppressions de structures/personnels sont refusées en raison des relations
   en cascade.
+- Les nouveaux comptes sage-femme créés par l’admin restent inactifs jusqu’à
+  acceptation d’une invitation à usage unique; les anciens mots de passe
+  temporaires ne sont plus envoyés pour cette création.
 - La création de patiente/badiène n’inclut plus le mot de passe dans la réponse
   API. Un mot de passe initial est toujours transmis par le courriel historique;
-  une procédure d’invitation/réinitialisation est à définir avant pilote.
+  leur parcours d’invitation reste à traiter avant pilote.
+- `POST /api/password/forgot` et `POST /api/password/reset` utilisent le
+  password broker Laravel; les réponses de demande ne permettent pas
+  d’énumérer les comptes et les JWT antérieurs sont invalidés au reset.
 - Aucune route de gestion de permissions/notifications/export n’est déclarée
   dans `routes/api.php`. La documentation OpenAPI et les routes utilitaires
   ne renvoient pas de dossiers.
@@ -85,3 +103,10 @@ Les Feature tests utilisent des données synthétiques et SQLite en mémoire.
 `AdministrativeAccessAuthorizationTest` couvrent l’authentification, les
 portées verticales/horizontales, les routes secondaires, les mutations,
 réaffectations, images et suppressions.
+
+## Propositions métier en attente
+
+Les règles proposées pour la lecture des vaccinations par une patiente, les
+contenus publiés/audiencés et les visites sont détaillées dans
+[`BUSINESS-RULES.md`](BUSINESS-RULES.md). Elles restent `pending`; la
+restriction existante ne change pas avant validation explicite.

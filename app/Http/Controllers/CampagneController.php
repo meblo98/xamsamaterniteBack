@@ -120,10 +120,12 @@ class CampagneController extends Controller
         $this->authorize('view', $campagne);
         abort_unless(Storage::disk('local')->exists($campagne->image), Response::HTTP_NOT_FOUND);
 
-        return response()->file(Storage::disk('local')->path($campagne->image), [
-            'Cache-Control' => 'private, no-store',
-            'X-Content-Type-Options' => 'nosniff',
-        ]);
+        $response = response()->file(Storage::disk('local')->path($campagne->image));
+        $response->headers->set('Cache-Control', 'private, no-store');
+        $response->headers->set('Pragma', 'no-cache');
+        $response->headers->set('X-Content-Type-Options', 'nosniff');
+
+        return $response;
     }
 
     private function withImageUrl(Campagne $campagne): array

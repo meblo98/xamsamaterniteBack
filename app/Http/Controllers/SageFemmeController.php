@@ -6,14 +6,12 @@ use App\Http\Requests\ArchiveSageFemmeRequest;
 use App\Http\Requests\StoreSageFemmeRequest;
 use App\Models\SageFemme;
 use App\Models\User;
+use App\Services\AccountInvitationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use App\Mail\SageFemmeRegistered;
 use Symfony\Component\HttpFoundation\Response;
 
 class SageFemmeController extends Controller
@@ -35,20 +33,21 @@ class SageFemmeController extends Controller
         $this->authorize('viewAny', SageFemme::class);
     }
 
-    public function store(StoreSageFemmeRequest $request)
+    public function store(StoreSageFemmeRequest $request, AccountInvitationService $invitations)
     {
         $this->authorize('create', SageFemme::class);
+        $invitations->assertMailTransportSafe();
         $validated = $request->validated();
-        $password = Str::random(32);
 
-        [$sageFemme, $user] = DB::transaction(function () use ($validated, $password) {
+        $sageFemme = DB::transaction(function () use ($validated) {
             $user = User::query()->create([
                 'prenom' => $validated['prenom'],
                 'nom' => $validated['nom'],
                 'email' => $validated['email'],
                 'telephone' => $validated['telephone'],
                 'adresse' => $validated['adresse'],
-                'password' => Hash::make($password),
+                'password' => Str::random(64),
+                'is_active' => false,
             ]);
             $user->assignRole('sage-femme');
 
@@ -59,15 +58,28 @@ class SageFemmeController extends Controller
                 'archived' => false,
             ]);
 
-            return [$sageFemme, $user];
+            return $sageFemme;
         });
 
-        Mail::to($user->email)->send(new SageFemmeRegistered($user, $password));
+        $invitations->inviteMidwife($sageFemme, Auth::user());
 
         return response()->json([
             'message' => 'Sage-femme ajoutée avec succès.',
             'sage_femme' => $sageFemme->load('user', 'structureSante'),
         ], Response::HTTP_CREATED);
+    }
+
+    public function inviteAgain($id, AccountInvitationService $invitations)
+    {
+        $this->authorize('create', SageFemme::class);
+        $invitations->assertMailTransportSafe();
+        $sageFemme = SageFemme::query()->findOrFail($id);
+        $invitation = $invitations->inviteMidwife($sageFemme, Auth::user());
+
+        return response()->json([
+            'message' => 'Une nouvelle invitation a été envoyée.',
+            'expires_at' => $invitation->expires_at,
+        ], Response::HTTP_ACCEPTED);
     }
 
     public function show($id)

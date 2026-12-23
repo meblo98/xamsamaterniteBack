@@ -114,10 +114,12 @@ class ConseilController extends Controller
         $this->authorize('view', $conseil);
         abort_unless(Storage::disk('local')->exists($conseil->image), Response::HTTP_NOT_FOUND);
 
-        return response()->file(Storage::disk('local')->path($conseil->image), [
-            'Cache-Control' => 'private, no-store',
-            'X-Content-Type-Options' => 'nosniff',
-        ]);
+        $response = response()->file(Storage::disk('local')->path($conseil->image));
+        $response->headers->set('Cache-Control', 'private, no-store');
+        $response->headers->set('Pragma', 'no-cache');
+        $response->headers->set('X-Content-Type-Options', 'nosniff');
+
+        return $response;
     }
 
     private function withImageUrl(Conseil $conseil): array

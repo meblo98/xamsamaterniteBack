@@ -175,11 +175,14 @@ class MaternalCareAuthorizationTest extends TestCase
 
         $admin = $this->createUser('admin');
         $this->actingAs($admin, 'api');
+        $this->getJson('/api/visites')->assertNotFound();
+        $this->getJson('/api/visites/1')->assertNotFound();
+        $this->postJson('/api/visites', ['libelle' => 'Visite fictive'])->assertNotFound();
+        $this->putJson('/api/visites/1', ['libelle' => 'Visite fictive'])->assertNotFound();
+        $this->deleteJson('/api/visites/1')->assertNotFound();
+
+        config(['features.community_visits' => true]);
         $this->getJson('/api/visites')->assertForbidden();
-        $this->getJson('/api/visites/1')->assertForbidden();
-        $this->postJson('/api/visites', ['libelle' => 'Visite fictive'])->assertForbidden();
-        $this->putJson('/api/visites/1', ['libelle' => 'Visite fictive'])->assertForbidden();
-        $this->deleteJson('/api/visites/1')->assertForbidden();
     }
 
     public function test_rendez_vous_are_scoped_and_cannot_be_reassigned_or_deleted(): void
