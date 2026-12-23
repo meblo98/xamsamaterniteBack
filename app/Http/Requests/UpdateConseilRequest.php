@@ -22,9 +22,8 @@ class UpdateConseilRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'description' => 'sometimes|string',
-            'image' => 'sometimes|image|mimes:jpeg,png,jpg,gif,svg|max:2048',
-            'grossesse_id' => 'sometimes|exists:grossesses,id',
+            'description' => ['sometimes', 'required', 'string'],
+            'image' => ['sometimes', 'image', 'mimes:jpeg,png,jpg', 'max:2048'],
         ];
     }
 }

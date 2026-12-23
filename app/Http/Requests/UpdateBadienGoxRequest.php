@@ -25,7 +25,7 @@ class UpdateBadienGoxRequest extends FormRequest
             'prenom' => 'sometimes|string|max:255',
             'nom' => 'sometimes|string|max:255',
             'adresse' => 'sometimes|string|max:255',
-            'telephone' => 'sometimes|max:20',
+            'telephone' => ['sometimes', 'required', 'string', 'max:20'],
         ];
     }
 }

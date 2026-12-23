@@ -2,187 +2,128 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Conseil;
-use App\Models\Patiente;
-use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Storage;
 use App\Http\Requests\StoreConseilRequest;
 use App\Http\Requests\UpdateConseilRequest;
-use App\Models\SageFemme;
+use App\Models\Conseil;
+use App\Services\PatientAccessService;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\Response;
 
 class ConseilController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
     public function index()
     {
-        $user = auth()->user(); // Assurez-vous que l'utilisateur est authentifié
+        $this->authorize('viewAny', Conseil::class);
 
-        if ($user->hasRole('sage-femme')) {
-            // Si l'utilisateur est une sage-femme, récupérer les conseils qu'elle a créés
-            $conseils = Conseil::where('sage_femme_id', $user->sageFemme->id)->get();
-            if ($conseils->isEmpty()) {
-                return response()->json(['message' => 'Aucun conseil trouvé'], Response::HTTP_OK);
-            }
-        } elseif ($user->hasRole('patiente')) {
-            // Si l'utilisateur est une patiente, récupérer les conseils qui lui sont destinés
-            $patiente = Patiente::where('user_id', $user->id)->first();
+        $conseils = app(PatientAccessService::class)
+            ->accessibleConseils(Auth::user())
+            ->get()
+            ->map(fn (Conseil $conseil) => $this->withImageUrl($conseil));
 
-            if (!$patiente) {
-                return response()->json(['message' => 'Non autorisé'], 403);
-            }
-            $grossesse = $patiente->grossesses()->latest('id')->first();
-
-            if (!$grossesse) {
-                return response()->json(['message' => 'Aucune grossesse trouvée'], 404);
-            }
-
-            $conseils = Conseil::where('grossesse_id', $grossesse->id)->get();
-
-            if ($conseils->isEmpty()) {
-                return response()->json(['message' => 'Aucun conseil disponible'], 404);
-            }
-
-            return response()->json([
-                'mes_conseils' => $conseils,
-            ]);
-        } else {
-            return response()->json(['message' => 'Non autorisé'], 403);
-        }
-
-        return response()->json([
-            'mes_conseils' => $conseils,
-        ], Response::HTTP_OK);
+        return response()->json(['mes_conseils' => $conseils], Response::HTTP_OK);
     }
-
-
-    //     return response()->json(['mes_conseils'=> $conseils], Response::HTTP_OK);
-    // }
 
     public function getConseilsForPatiente($id)
     {
-        $conseils = Conseil::where('patiente_id', $id)->get();
-        if($conseils->isEmpty()){
-            return response()->json(['message' => 'Aucun conseil trouvé'], Response::HTTP_OK);
-        }
+        $this->authorize('viewAny', Conseil::class);
+
+        $conseils = app(PatientAccessService::class)
+            ->accessibleConseils(Auth::user())
+            ->whereHas('grossesse', fn ($query) => $query->where('patiente_id', $id))
+            ->get()
+            ->map(fn (Conseil $conseil) => $this->withImageUrl($conseil));
+
         return response()->json(['conseils' => $conseils], Response::HTTP_OK);
     }
-    /**
-     * Show the form for creating a new resource.
-     */
+
     public function create()
     {
-        //
+        $this->authorize('viewAny', Conseil::class);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
     public function store(StoreConseilRequest $request)
     {
-        $user = Auth::user();
-        $sageFemme = $user->sageFemme;
+        $validated = $request->validated();
+        $grossesse = app(PatientAccessService::class)
+            ->accessiblePregnancies(Auth::user())
+            ->findOrFail($validated['grossesse_id']);
+        $this->authorize('create', [Conseil::class, $grossesse]);
 
-        if (!$sageFemme) {
-            return response()->json(['message' => 'Sage-femme non trouvée pour cet utilisateur'], Response::HTTP_NOT_FOUND);
-        }
-
-
-        // Gestion de l'upload de l'image
-        $imagePath = $request->file('image')->store('conseils', 'public');
-
-        // Création du conseil
-        $conseil = Conseil::create([
-            'description' => $request->description,
+        $imagePath = Storage::disk('local')->putFile('conseils', $validated['image']);
+        $conseil = Conseil::query()->create([
+            'description' => $validated['description'],
             'image' => $imagePath,
-            'sage_femme_id' => $sageFemme->id,
-            'grossesse_id' => $request->grossesse_id,
+            'sage_femme_id' => Auth::user()->sageFemme->getKey(),
+            'grossesse_id' => $grossesse->getKey(),
         ]);
 
-        return response()->json($conseil, Response::HTTP_CREATED);
+        return response()->json($this->withImageUrl($conseil), Response::HTTP_CREATED);
     }
 
-    /**
-     * Display the specified resource.
-     */
     public function show($id)
     {
-        $user = Auth::user();
-        $sageFemme = $user->sageFemme;
+        $conseil = app(PatientAccessService::class)
+            ->accessibleConseils(Auth::user())
+            ->findOrFail($id);
+        $this->authorize('view', $conseil);
 
-        if (!$sageFemme) {
-            return response()->json(['message' => 'Sage-femme non trouvée pour cet utilisateur'], Response::HTTP_NOT_FOUND);
-        }
-
-        $conseil = Conseil::where('sage_femme_id', $sageFemme->id)->with('patiente')->findOrFail($id);
-
-        return response()->json($conseil);
+        return response()->json($this->withImageUrl($conseil), Response::HTTP_OK);
     }
 
-
-    /**
-     * Show the form for editing the specified resource.
-     */
     public function edit(Conseil $conseil)
     {
-        //
+        $this->authorize('viewAny', Conseil::class);
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
     public function update(UpdateConseilRequest $request, $id)
     {
-        $user = Auth::user();
-        $sageFemme = $user->sageFemme;
+        $conseil = app(PatientAccessService::class)
+            ->accessibleConseils(Auth::user())
+            ->findOrFail($id);
+        $this->authorize('update', $conseil);
 
-        if (!$sageFemme) {
-            return response()->json(['message' => 'Sage-femme non trouvée pour cet utilisateur'], Response::HTTP_NOT_FOUND);
+        $validated = $request->validated();
+        $oldImagePath = $conseil->image;
+        if (isset($validated['image'])) {
+            $validated['image'] = Storage::disk('local')->putFile('conseils', $validated['image']);
         }
 
-        // Récupérer le conseil
-        $conseil = Conseil::where('sage_femme_id', $sageFemme->id)->findOrFail($id);
+        $conseil->update($validated);
 
-        // Mise à jour de l'image si elle est fournie
-        if ($request->hasFile('image')) {
-            // Supprimer l'ancienne image
-            Storage::disk('public')->delete($conseil->image);
-
-            // Stocker la nouvelle image
-            $imagePath = $request->file('image')->store('conseils', 'public');
-            $conseil->image = $imagePath;
+        if (isset($validated['image']) && $oldImagePath !== $conseil->image) {
+            Storage::disk('local')->delete($oldImagePath);
         }
 
-        // Mise à jour des autres champs
-        $conseil->update($request->except('image'));
-
-        return response()->json($conseil, Response::HTTP_OK);
+        return response()->json($this->withImageUrl($conseil->fresh()), Response::HTTP_OK);
     }
 
-
-    /**
-     * Remove the specified resource from storage.
-     */
     public function destroy($id)
     {
-        $user = Auth::user();
-        $sageFemme = $user->sageFemme;
+        $conseil = app(PatientAccessService::class)
+            ->accessibleConseils(Auth::user())
+            ->findOrFail($id);
+        $this->authorize('delete', $conseil);
+    }
 
-        if (!$sageFemme) {
-            return response()->json(['message' => 'Sage-femme non trouvée pour cet utilisateur'], Response::HTTP_NOT_FOUND);
-        }
+    public function image($id)
+    {
+        $conseil = app(PatientAccessService::class)
+            ->accessibleConseils(Auth::user())
+            ->findOrFail($id);
+        $this->authorize('view', $conseil);
+        abort_unless(Storage::disk('local')->exists($conseil->image), Response::HTTP_NOT_FOUND);
 
-        // Récupérer le conseil
-        $conseil = Conseil::where('sage_femme_id', $sageFemme->id)->findOrFail($id);
+        $response = response()->file(Storage::disk('local')->path($conseil->image));
+        $response->headers->set('Cache-Control', 'private, no-store');
+        $response->headers->set('Pragma', 'no-cache');
+        $response->headers->set('X-Content-Type-Options', 'nosniff');
 
-        // Supprimer l'image associée
-        Storage::disk('public')->delete($conseil->image);
+        return $response;
+    }
 
-        // Supprimer le conseil
-        $conseil->delete();
-
-        return response()->json(['message' => 'Conseil supprimé'], Response::HTTP_OK);
+    private function withImageUrl(Conseil $conseil): array
+    {
+        return [...$conseil->toArray(), 'image_url' => route('conseils.image', $conseil->getKey())];
     }
 }

@@ -2,117 +2,108 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Enfant;
-use App\Models\Vaccination;
-use Illuminate\Http\Request;
-use Illuminate\Http\Response;
 use App\Http\Requests\StoreVaccinationRequest;
 use App\Http\Requests\UpdateVaccinationRequest;
+use App\Models\Enfant;
+use App\Models\Vaccination;
+use App\Services\PatientAccessService;
+use Illuminate\Support\Facades\Auth;
+use Symfony\Component\HttpFoundation\Response;
 
 class VaccinationController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
-    // Lister toutes les vaccinations
     public function index()
     {
-        $vaccinations = Vaccination::with('enfant')->get();
+        $this->authorize('viewAny', Vaccination::class);
+
+        $vaccinations = app(PatientAccessService::class)
+            ->accessibleVaccinations(Auth::user())
+            ->with('enfant')
+            ->get();
+
         return response()->json([
-            'Liste des vaccinations' => $vaccinations
+            'Liste des vaccinations' => $vaccinations,
         ], Response::HTTP_OK);
     }
 
-    /**
-     * Show the form for creating a new resource.
-     */
     public function create()
     {
-        //
+        // API resource compatibility; no data is returned by this endpoint.
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
-    // Créer une nouvelle vaccination
     public function store(StoreVaccinationRequest $request)
     {
+        $validated = $request->validated();
+        $enfant = app(PatientAccessService::class)
+            ->accessibleChildren(Auth::user())
+            ->findOrFail($validated['enfant_id']);
+        $this->authorize('create', [Vaccination::class, $enfant]);
 
-        $vaccination = Vaccination::create($request->all());
+        $vaccination = Vaccination::query()->create([
+            'enfant_id' => $enfant->getKey(),
+            'nom' => $validated['nom'],
+            'dose' => $validated['dose'],
+            'observation' => $validated['observation'] ?? null,
+            'date' => $validated['date'],
+            'date_vaccination' => $validated['date_vaccination'] ?? null,
+        ]);
+
         return response()->json($vaccination, Response::HTTP_CREATED);
     }
 
-    /**
-     * Display the specified resource.
-     */
-    // Afficher une vaccination spécifique
     public function show($id)
     {
-        $vaccination = Vaccination::with('enfant')->findOrFail($id);
+        $vaccination = app(PatientAccessService::class)
+            ->accessibleVaccinations(Auth::user())
+            ->with('enfant')
+            ->findOrFail($id);
+        $this->authorize('view', $vaccination);
+
         return response()->json($vaccination, Response::HTTP_OK);
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     */
     public function edit(Vaccination $vaccination)
     {
-        //
+        // API resource compatibility; no data is returned by this endpoint.
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
-
-    // Mettre à jour une vaccination
-    public function update(Request $request, $id)
+    public function update(UpdateVaccinationRequest $request, $id)
     {
-        $request->validate([
-            'nom' => 'string',
-            'observation' => 'nullable|string',
-            'dose' => 'string',
-            'enfant_id' => 'exists:enfants,id'
-        ]);
+        $vaccination = app(PatientAccessService::class)
+            ->accessibleVaccinations(Auth::user())
+            ->findOrFail($id);
+        $this->authorize('update', $vaccination);
 
-        $vaccination = Vaccination::findOrFail($id);
-        $vaccination->update($request->all());
+        $vaccination->update($request->validated());
 
-        return response()->json($vaccination, Response::HTTP_OK);
+        return response()->json($vaccination->fresh(), Response::HTTP_OK);
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
-    // Supprimer une vaccination
     public function destroy($id)
     {
-        $vaccination = Vaccination::findOrFail($id);
-        $vaccination->delete();
+        $vaccination = app(PatientAccessService::class)
+            ->accessibleVaccinations(Auth::user())
+            ->findOrFail($id);
+        $this->authorize('delete', $vaccination);
 
         return response()->json([
-            'message' => 'Vaccination supprimée'
-        ], Response::HTTP_OK);
+            'message' => 'La suppression d’une vaccination n’est pas autorisée.',
+        ], Response::HTTP_FORBIDDEN);
     }
 
-    /**
-     * Afficher les vaccinations d'un enfant spécifique
-     */
-    // public function vaccinationsByEnfant($enfant_id)
-    // {
-    //     $enfant = Enfant::find($enfant_id);
-    //     $vaccinations = $enfant->vaccinations;
-    
-    //     return response()->json([
-    //         'vaccinations' => $vaccinations
-    //     ], Response::HTTP_OK);
-    // }
     public function vaccinationsByEnfant($enfant_id)
-{
-    $enfant = Enfant::find($enfant_id);
-    $enfant->load('vaccinations');
+    {
+        $this->authorize('viewAny', Vaccination::class);
+        $access = app(PatientAccessService::class);
+        $enfant = $access->accessibleChildren(Auth::user())->findOrFail($enfant_id);
+        $this->authorize('view', $enfant);
 
-    return response()->json([
-        'vaccinations' => $enfant->vaccinations
-    ], Response::HTTP_OK);
-}
+        $vaccinations = $access->accessibleVaccinations(Auth::user())
+            ->where('enfant_id', $enfant->getKey())
+            ->get();
+
+        return response()->json([
+            'vaccinations' => $vaccinations,
+        ], Response::HTTP_OK);
+    }
 }

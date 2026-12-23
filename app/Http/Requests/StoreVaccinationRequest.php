@@ -22,10 +22,12 @@ class StoreVaccinationRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'nom' => 'required|string',
-            'observation' => 'nullable|string',
-            'dose' => 'required|string',
-            // 'enfant_id' => 'required|exists:enfants,id'
+            'nom' => ['required', 'string', 'max:255'],
+            'observation' => ['nullable', 'string', 'max:255'],
+            'dose' => ['required', 'string', 'max:255'],
+            'date' => ['required', 'date'],
+            'date_vaccination' => ['nullable', 'date'],
+            'enfant_id' => ['required', 'integer', 'exists:enfants,id'],
         ];
     }
 }

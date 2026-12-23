@@ -22,12 +22,11 @@ class UpdateCampagneRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'nom' => 'sometimes|string|max:255',
-            'description' => 'sometimes|string',
-            'image' => 'sometimes|string',
-            'date_debut' => 'sometimes|date',
-            'date_fin' => 'sometimes|date|after_or_equal:date_debut',
-            'badien_gox_id' => 'sometimes|exists:badien_goxes,id',
+            'nom' => ['sometimes', 'required', 'string', 'max:255'],
+            'description' => ['sometimes', 'required', 'string'],
+            'image' => ['sometimes', 'image', 'mimes:jpeg,png,jpg', 'max:5048'],
+            'date_debut' => ['sometimes', 'required', 'date'],
+            'date_fin' => ['sometimes', 'required', 'date'],
         ];
     }
 }

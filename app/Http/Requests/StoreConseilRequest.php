@@ -22,9 +22,9 @@ class StoreConseilRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'description' => 'required|string',
-            'image' => 'required|image|mimes:jpeg,png,jpg,gif,svg|max:2048',
-            'grossesse_id' => 'required|exists:grossesses,id',
+            'description' => ['required', 'string'],
+            'image' => ['required', 'image', 'mimes:jpeg,png,jpg', 'max:2048'],
+            'grossesse_id' => ['required', 'integer', 'exists:grossesses,id'],
         ];
     }
 }

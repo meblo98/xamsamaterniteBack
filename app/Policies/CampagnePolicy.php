@@ -4,63 +4,36 @@ namespace App\Policies;
 
 use App\Models\Campagne;
 use App\Models\User;
-use Illuminate\Auth\Access\Response;
+use App\Services\PatientAccessService;
 
 class CampagnePolicy
 {
-    /**
-     * Determine whether the user can view any models.
-     */
     public function viewAny(User $user): bool
     {
-        //
+        return $user->hasAnyRole(['admin', 'sage-femme', 'badiene-gox']);
     }
 
-    /**
-     * Determine whether the user can view the model.
-     */
     public function view(User $user, Campagne $campagne): bool
     {
-        //
+        return app(PatientAccessService::class)
+            ->accessibleCampagnes($user)
+            ->whereKey($campagne->getKey())
+            ->exists();
     }
 
-    /**
-     * Determine whether the user can create models.
-     */
     public function create(User $user): bool
     {
-        //
+        return app(PatientAccessService::class)->canCreateCampagne($user);
     }
 
-    /**
-     * Determine whether the user can update the model.
-     */
     public function update(User $user, Campagne $campagne): bool
     {
-        //
+        return app(PatientAccessService::class)->canManageCampagne($user, $campagne);
     }
 
-    /**
-     * Determine whether the user can delete the model.
-     */
+    /** Campaign visibility and archival states are not modeled. */
     public function delete(User $user, Campagne $campagne): bool
     {
-        //
-    }
-
-    /**
-     * Determine whether the user can restore the model.
-     */
-    public function restore(User $user, Campagne $campagne): bool
-    {
-        //
-    }
-
-    /**
-     * Determine whether the user can permanently delete the model.
-     */
-    public function forceDelete(User $user, Campagne $campagne): bool
-    {
-        //
+        return false;
     }
 }

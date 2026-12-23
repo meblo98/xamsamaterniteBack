@@ -3,64 +3,38 @@
 namespace App\Policies;
 
 use App\Models\Accouchement;
+use App\Models\Grossesse;
 use App\Models\User;
-use Illuminate\Auth\Access\Response;
+use App\Services\PatientAccessService;
 
 class AccouchementPolicy
 {
-    /**
-     * Determine whether the user can view any models.
-     */
     public function viewAny(User $user): bool
     {
-        //
+        return $user->hasAnyRole(['admin', 'sage-femme', 'patiente']);
     }
 
-    /**
-     * Determine whether the user can view the model.
-     */
     public function view(User $user, Accouchement $accouchement): bool
     {
-        //
+        return app(PatientAccessService::class)
+            ->accessibleAccouchements($user)
+            ->whereKey($accouchement->getKey())
+            ->exists();
     }
 
-    /**
-     * Determine whether the user can create models.
-     */
-    public function create(User $user): bool
+    public function create(User $user, ?Grossesse $grossesse = null): bool
     {
-        //
+        return app(PatientAccessService::class)->canCreateAccouchement($user, $grossesse);
     }
 
-    /**
-     * Determine whether the user can update the model.
-     */
     public function update(User $user, Accouchement $accouchement): bool
     {
-        //
+        return app(PatientAccessService::class)->canManageAccouchement($user, $accouchement);
     }
 
-    /**
-     * Determine whether the user can delete the model.
-     */
+    /** Accouchement deletion would cascade to child and associated health data. */
     public function delete(User $user, Accouchement $accouchement): bool
     {
-        //
-    }
-
-    /**
-     * Determine whether the user can restore the model.
-     */
-    public function restore(User $user, Accouchement $accouchement): bool
-    {
-        //
-    }
-
-    /**
-     * Determine whether the user can permanently delete the model.
-     */
-    public function forceDelete(User $user, Accouchement $accouchement): bool
-    {
-        //
+        return false;
     }
 }

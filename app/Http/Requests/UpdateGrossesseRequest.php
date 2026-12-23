@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdateGrossesseRequest extends FormRequest
 {
@@ -22,9 +23,13 @@ class UpdateGrossesseRequest extends FormRequest
     public function rules(): array
     {
         return [
-            // 'patiente_id' => ['nullable','exists:patientes,id'],
-            // 'date_debut' => ['nullable','date'],
-            // 'date_prevue_accouchement' => ['nullable','date','after:date_debut'],
+            'date_debut' => ['required', 'date'],
+            'statut' => ['required', Rule::in(['en_cours', 'termine', 'avorte'])],
+            'date_prevue_accouchement' => [
+                'required',
+                'date',
+                'after:date_debut',
+            ],
         ];
     }
 }

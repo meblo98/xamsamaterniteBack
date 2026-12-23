@@ -1,86 +1,42 @@
-<<<<<<< HEAD
-# Définition de la version du format de fichier de configuration Docker Compose
-version: '3'
-
-# Définition d'un réseau pour les conteneurs
-=======
->>>>>>> develop
 networks:
-  # Nom du réseau
   app-network:
-    # Type de réseau (ici, un réseau ponté)
     driver: bridge
 
-# Définition des services (conteneurs)
 services:
-  # Nom du service (conteneur)
   app:
-    # Construction du conteneur à partir du Dockerfile présent dans le répertoire courant
     build: .
-    # Exposition des ports (ici, le port 8181 du conteneur est exposé sur le port 8181 de l'hôte)
     ports:
-      - "8181:8181"
-    # Connexion du conteneur au réseau défini précédemment
+      - "127.0.0.1:8181:8181"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     networks:
       - app-network
-    # Dépendance du conteneur `app` par rapport au conteneur `db` (le conteneur `app` ne sera lancé qu'une fois que `db` est prêt)
     depends_on:
       - db
-    # Définition des variables d'environnement pour le conteneur `app`
     environment:
-      # Adresse du serveur de base de données
-      - DB_HOST=db
-<<<<<<< HEAD
-      # Nom de la base de données
-      - DB_DATABASE= xamsamaternite
-      # Nom d'utilisateur pour la base de données
-      - DB_USERNAME= root
-      # Mot de passe pour la base de données
-      - DB_PASSWORD= root
-=======
-      - DB_DATABASE=xamsamaternite
-      - DB_USERNAME=root
-      - DB_PASSWORD=root
->>>>>>> develop
+      APP_KEY: ${APP_KEY:?Set APP_KEY in the backend environment}
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_DATABASE: ${DB_DATABASE:-xamsamaternite}
+      DB_USERNAME: ${DB_USERNAME:-root}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in the backend environment}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the backend environment}
+      AI_URL: ${AI_URL:-http://host.docker.internal:8001}
+      AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:?Set AI_INTERNAL_TOKEN in the backend environment}
+      AI_TIMEOUT: ${AI_TIMEOUT:-30}
 
-  # Nom du service (conteneur)
   db:
-<<<<<<< HEAD
-    # Utilisation de l'image Docker officielle de MariaDB 10.6 pour le conteneur `db`
     image: mariadb:10.6
-    # Connexion du conteneur au réseau défini précédemment
-=======
-    image: mysql
->>>>>>> develop
     networks:
       - app-network
-    # Définition des variables d'environnement pour le conteneur `db`
     environment:
-<<<<<<< HEAD
-      # Mot de passe root pour la base de données
-      - MYSQL_ROOT_PASSWORD= root
-      # Nom de la base de données
-      - MYSQL_DATABASE= xamsamaternite
-      # Nom d'utilisateur pour la base de données
-      - MYSQL_USER= root
-      # Mot de passe pour la base de données
-      - MYSQL_PASSWORD= root
-    # Montage d'un volume pour persister les données de la base de données
-=======
-      - MYSQL_ROOT_PASSWORD=root
-      - MYSQL_DATABASE=xamsamaternite
->>>>>>> develop
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in the backend environment}
+      MYSQL_DATABASE: ${DB_DATABASE:-xamsamaternite}
     volumes:
-      # Nom du volume et chemin de montage dans le conteneur
       - db-data:/var/lib/mysql
     ports:
-      - "3307:3306"
+      - "127.0.0.1:3307:3306"
 
-# Définition des volumes
 volumes:
-<<<<<<< HEAD
-  # Nom du volume
   db-data:
-=======
-  db-data:
->>>>>>> develop

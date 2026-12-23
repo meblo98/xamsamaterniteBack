@@ -3,64 +3,35 @@
 namespace App\Policies;
 
 use App\Models\Consultaton;
+use App\Models\RendezVous;
 use App\Models\User;
-use Illuminate\Auth\Access\Response;
+use App\Services\PatientAccessService;
 
 class ConsultatonPolicy
 {
-    /**
-     * Determine whether the user can view any models.
-     */
     public function viewAny(User $user): bool
     {
-        //
+        return $user->hasAnyRole(['admin', 'sage-femme']);
     }
 
-    /**
-     * Determine whether the user can view the model.
-     */
-    public function view(User $user, Consultaton $consultaton): bool
+    public function view(User $user, Consultaton $consultation): bool
     {
-        //
+        return app(PatientAccessService::class)->canViewConsultation($user, $consultation);
     }
 
-    /**
-     * Determine whether the user can create models.
-     */
-    public function create(User $user): bool
+    public function create(User $user, ?RendezVous $rendezVous = null): bool
     {
-        //
+        return app(PatientAccessService::class)->canCreateConsultation($user, $rendezVous);
     }
 
-    /**
-     * Determine whether the user can update the model.
-     */
-    public function update(User $user, Consultaton $consultaton): bool
+    public function update(User $user, Consultaton $consultation): bool
     {
-        //
+        return app(PatientAccessService::class)->canManageConsultation($user, $consultation);
     }
 
-    /**
-     * Determine whether the user can delete the model.
-     */
-    public function delete(User $user, Consultaton $consultaton): bool
+    /** No approved consultation deletion or record-correction workflow exists. */
+    public function delete(User $user, Consultaton $consultation): bool
     {
-        //
-    }
-
-    /**
-     * Determine whether the user can restore the model.
-     */
-    public function restore(User $user, Consultaton $consultaton): bool
-    {
-        //
-    }
-
-    /**
-     * Determine whether the user can permanently delete the model.
-     */
-    public function forceDelete(User $user, Consultaton $consultaton): bool
-    {
-        //
+        return false;
     }
 }

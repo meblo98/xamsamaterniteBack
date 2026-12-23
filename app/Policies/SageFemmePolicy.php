@@ -4,63 +4,39 @@ namespace App\Policies;
 
 use App\Models\SageFemme;
 use App\Models\User;
-use Illuminate\Auth\Access\Response;
 
 class SageFemmePolicy
 {
-    /**
-     * Determine whether the user can view any models.
-     */
     public function viewAny(User $user): bool
     {
-        //
+        return $user->hasRole('admin');
     }
 
-    /**
-     * Determine whether the user can view the model.
-     */
     public function view(User $user, SageFemme $sageFemme): bool
     {
-        //
+        return $user->hasRole('admin')
+            || ($user->hasRole('sage-femme')
+                && (int) ($user->sageFemme?->getKey() ?? 0) === (int) $sageFemme->getKey());
     }
 
-    /**
-     * Determine whether the user can create models.
-     */
     public function create(User $user): bool
     {
-        //
+        return $user->hasRole('admin');
     }
 
-    /**
-     * Determine whether the user can update the model.
-     */
     public function update(User $user, SageFemme $sageFemme): bool
     {
-        //
+        return $user->hasRole('admin');
     }
 
-    /**
-     * Determine whether the user can delete the model.
-     */
+    public function archive(User $user, SageFemme $sageFemme): bool
+    {
+        return $user->hasRole('admin');
+    }
+
+    /** Deleting a midwife cascades to patient groups and care records. */
     public function delete(User $user, SageFemme $sageFemme): bool
     {
-        //
-    }
-
-    /**
-     * Determine whether the user can restore the model.
-     */
-    public function restore(User $user, SageFemme $sageFemme): bool
-    {
-        //
-    }
-
-    /**
-     * Determine whether the user can permanently delete the model.
-     */
-    public function forceDelete(User $user, SageFemme $sageFemme): bool
-    {
-        //
+        return false;
     }
 }

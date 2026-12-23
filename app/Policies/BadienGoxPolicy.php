@@ -4,63 +4,36 @@ namespace App\Policies;
 
 use App\Models\BadienGox;
 use App\Models\User;
-use Illuminate\Auth\Access\Response;
+use App\Services\PatientAccessService;
 
 class BadienGoxPolicy
 {
-    /**
-     * Determine whether the user can view any models.
-     */
     public function viewAny(User $user): bool
     {
-        //
+        return $user->hasAnyRole(['admin', 'sage-femme', 'badiene-gox']);
     }
 
-    /**
-     * Determine whether the user can view the model.
-     */
     public function view(User $user, BadienGox $badienGox): bool
     {
-        //
+        return app(PatientAccessService::class)
+            ->accessibleBadienGoxes($user)
+            ->whereKey($badienGox->getKey())
+            ->exists();
     }
 
-    /**
-     * Determine whether the user can create models.
-     */
     public function create(User $user): bool
     {
-        //
+        return app(PatientAccessService::class)->canCreateBadieneGox($user);
     }
 
-    /**
-     * Determine whether the user can update the model.
-     */
     public function update(User $user, BadienGox $badienGox): bool
     {
-        //
+        return app(PatientAccessService::class)->canManageBadieneGox($user, $badienGox);
     }
 
-    /**
-     * Determine whether the user can delete the model.
-     */
+    /** Staff removal would cascade through the assigned patient group. */
     public function delete(User $user, BadienGox $badienGox): bool
     {
-        //
-    }
-
-    /**
-     * Determine whether the user can restore the model.
-     */
-    public function restore(User $user, BadienGox $badienGox): bool
-    {
-        //
-    }
-
-    /**
-     * Determine whether the user can permanently delete the model.
-     */
-    public function forceDelete(User $user, BadienGox $badienGox): bool
-    {
-        //
+        return false;
     }
 }

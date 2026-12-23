@@ -11,7 +11,7 @@ class UpdateEnfantRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return false;
+        return true;
     }
 
     /**
@@ -22,7 +22,9 @@ class UpdateEnfantRequest extends FormRequest
     public function rules(): array
     {
         return [
-            //
+            'nom' => ['sometimes', 'required', 'string', 'max:255'],
+            'prenom' => ['sometimes', 'required', 'string', 'max:255'],
+            'lieu_naissance' => ['sometimes', 'required', 'string', 'max:255'],
         ];
     }
 }

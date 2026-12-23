@@ -39,6 +39,8 @@ class User extends Authenticatable implements JWTSubject
     {
         return [
             'email_verified_at' => 'datetime',
+            'is_active' => 'boolean',
+            'auth_version' => 'integer',
             'password' => 'hashed',
         ];
     }
@@ -55,7 +57,7 @@ class User extends Authenticatable implements JWTSubject
      */
     public function getJWTCustomClaims()
     {
-        return [];
+        return ['auth_version' => (int) ($this->auth_version ?? 0)];
     }
 
     public function sageFemme(): HasOne

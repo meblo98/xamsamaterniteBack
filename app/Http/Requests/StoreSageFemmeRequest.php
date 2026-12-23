@@ -17,9 +17,10 @@ class StoreSageFemmeRequest extends FormRequest
             'prenom' => 'required|string|max:255',
             'nom' => 'required|string|max:255',
             'email' => 'required|email|unique:users,email', // Vérifie l'unicité de l'email
-            'telephone' => 'required|unique:users,telephone', // Vérifie l'unicité du téléphone
+            'telephone' => 'required|string|max:20|unique:users,telephone',
             'adresse' => 'required|string|max:255',
-            'matricule' => 'required|string|max:255|unique:sage_femmes,matricule', // Unicité du matricule
+            'structure_sante_id' => 'required|integer|exists:structure_santes,id',
+            'matricule' => 'required|string|max:255|unique:sage_femmes,matricule',
         ];
     }
 }

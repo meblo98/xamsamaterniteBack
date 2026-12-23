@@ -17,12 +17,11 @@ class StoreBadienGoxRequest extends FormRequest
     public function rules()
     {
         return [
-            // 'nom' => 'required|string|max:255',
-            // 'prenom' => 'required|string|max:255',
-            // 'email' => 'required|string|email|max:255|unique:users',
-            // 'telephone' => 'required|numeric|unique:users',
-            // 'sage_femme_id' => 'required|exists:sage_femmes,id',
-            // 'adresse' => 'required|string|max:255',
+            'prenom' => ['required', 'string', 'max:255'],
+            'nom' => ['required', 'string', 'max:255'],
+            'email' => ['nullable', 'email', 'max:255', 'unique:users,email'],
+            'telephone' => ['required', 'string', 'max:20', 'unique:users,telephone'],
+            'adresse' => ['required', 'string', 'max:255'],
         ];
     }
 }

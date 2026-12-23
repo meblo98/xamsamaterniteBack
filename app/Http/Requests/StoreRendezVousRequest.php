@@ -17,22 +17,18 @@ class StoreRendezVousRequest extends FormRequest
     public function rules()
     {
         return [
-            'patiente_id' => 'required|exists:patientes,id',
-            'visite_id' => 'nullable|exists:visites,id',
-            'vaccination_id' => 'nullable|exists:vaccinations,id',
-            'date_rv' => 'required|date',
+            'grossesse_id' => ['required', 'integer', 'exists:grossesses,id'],
+            'libelle' => ['required', 'string', 'max:255'],
+            'date_rv' => ['required', 'date'],
         ];
     }
 
     public function messages()
     {
         return [
-            'patiente_id.required' => 'La patiente est obligatoire.',
-            'patiente_id.exists' => 'La patiente sélectionnée est invalide.',
-            'sage_femme_id.required' => 'La sage-femme est obligatoire.',
-            'sage_femme_id.exists' => 'La sage-femme sélectionnée est invalide.',
-            'visite_id.exists' => 'La visite sélectionnée est invalide.',
-            'vaccination_id.exists' => 'La vaccination sélectionnée est invalide.',
+            'grossesse_id.required' => 'La grossesse est obligatoire.',
+            'grossesse_id.exists' => 'La grossesse sélectionnée est invalide.',
+            'libelle.required' => 'Le libellé est obligatoire.',
             'date_rv.required' => 'La date du rendez-vous est obligatoire.',
             'date_rv.date' => 'La date du rendez-vous doit être une date valide.',
         ];
