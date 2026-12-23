@@ -109,7 +109,8 @@ La phase 1 ne doit pas démarrer avant résolution et validation des P0 ouverts.
   `PDO::MYSQL_ATTR_SSL_CA` et les paramètres implicitement nullables dans
   `voku/portable-ascii`.
 - `php -l` sur tous les fichiers PHP modifiés : aucune erreur.
-- `php artisan route:list --except-vendor` : succès, 108 routes affichées.
+- `php artisan route:list` : succès, 114 routes au total (108 routes de
+  l’application et 6 routes vendor).
 - `git diff --check` : aucune erreur.
 
 ### Blocages restant ouverts

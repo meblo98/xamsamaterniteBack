@@ -137,5 +137,6 @@ base ni évalué la qualité médicale des réponses.
 - Les dépréciations PHPUnit restent dans les dépendances/environnement; aucune
   mise à jour globale n’a été faite.
 - Vérification complète après les changements : 28 tests dépréciés, 1 test
-  passé, 277 assertions et aucun échec; `php artisan route:list --except-vendor`
-  affiche 108 routes; `php -l` et `git diff --check` réussissent.
+  passé, 277 assertions et aucun échec; `php artisan route:list` affiche 114
+  routes au total (108 applicatives, 6 vendor); `php -l` et `git diff --check`
+  réussissent.
